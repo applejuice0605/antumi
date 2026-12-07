@@ -2,12 +2,15 @@ import type { AgentDescriptor } from './agent-descriptor'
 import { CURSOR_PRICES } from './model-prices'
 
 // Antumi's modes carry Cursor's own names: ask is its Agent mode, readOnly its Ask mode.
+// Auto and bypass are Cursor CLI --auto-review / --force: process launch flags, not ACP session modes.
 export const cursor: AgentDescriptor = {
   translations: { en: {
     modes: {
       ask: { label: 'Agent', description: 'Native Cursor Agent mode, using approval choices from its CLI' },
       plan: { label: 'Plan', description: 'Explore code and plan first; execute after approval' },
-      readOnly: { label: 'Ask', description: 'Native Cursor Ask mode for questions and code understanding' }
+      readOnly: { label: 'Ask', description: 'Native Cursor Ask mode for questions and code understanding' },
+      auto: { label: 'Auto-review', description: 'Allowlisted and sandboxed calls run; a classifier decides the rest (Cursor CLI --auto-review); switching needs a session restart' },
+      bypass: { label: 'Allow everything', description: 'Run Everything: no approval prompts (Cursor CLI --force); switching needs a session restart' }
     },
     nativePlanRun: { hint: 'Execute in native Cursor Agent mode' },
     environment: { role: 'Runs Cursor CLI in ACP mode. The Cursor editor alone cannot execute tasks.', install: 'Install the latest Cursor CLI from cursor.com/docs/cli/installation', signIn: 'Run agent login in a terminal', outdated: { status: 'Upgrade required for ACP', hint: ', using a version that supports ACP' } },
@@ -19,13 +22,15 @@ export const cursor: AgentDescriptor = {
   modes: {
     ask: { label: 'Agent', description: 'Cursor 原生 Agent 模式，审批按 CLI 提供的选项处理' },
     plan: { label: 'Plan', description: '先探索代码并制定计划，确认后执行' },
-    readOnly: { label: 'Ask', description: 'Cursor 原生 Ask 模式，用于提问和理解代码' }
+    readOnly: { label: 'Ask', description: 'Cursor 原生 Ask 模式，用于提问和理解代码' },
+    auto: { label: '自动审核', description: 'Auto-review：白名单与可沙箱命令自动跑，其余由分类器决定（Cursor CLI --auto-review）；切换需重启会话进程' },
+    bypass: { label: '全部放行', description: 'Run Everything：工具不再询问（Cursor CLI --force）；切换需重启会话进程' }
   },
-  startModes: ['ask', 'plan', 'readOnly'],
+  startModes: ['ask', 'plan', 'readOnly', 'auto'],
   defaultStartMode: 'ask',
   discussionMode: 'readOnly',
   readOnlyMode: 'readOnly',
-  capabilities: { keepsOwnMemory: true, unattended: false, bypass: false, autoMode: false, pathMentions: false, optionsWhileBusy: false, skills: true, userMcp: true, modelProviders: [], accounts: false },
+  capabilities: { keepsOwnMemory: true, unattended: false, bypass: true, autoMode: true, pathMentions: false, optionsWhileBusy: false, skills: true, userMcp: true, modelProviders: [], accounts: false },
   nativePlanRun: { hint: '使用 Cursor 原生 Agent 模式执行' },
   environment: {
     role: '聊天界面以 Cursor CLI 的 ACP 模式运行它；仅安装 Cursor 编辑器还不能执行任务。',

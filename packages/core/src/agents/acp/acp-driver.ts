@@ -296,6 +296,12 @@ export class AcpDriver implements ChatDriver {
   private inProcessBypass(): boolean {
     return this.allowProcessBypass() && this.options.preferred?.permissionMode === 'bypass'
   }
+  private allowProcessAuto(): boolean {
+    return Boolean(this.dialect.processAuto && !this.options.planOnly && !this.options.readOnly && !this.options.lockdown)
+  }
+  private inProcessAuto(): boolean {
+    return this.allowProcessAuto() && this.options.preferred?.permissionMode === 'auto'
+  }
   private toolName(update: Pick<z.infer<typeof Update>, 'kind' | 'rawInput' | 'name' | 'title' | 'toolCallId'>, old: string | undefined): string {
     return this.dialect.toolName?.(update.rawInput, update.name, update.title, update.toolCallId, { previous: old, kind: update.kind }) ?? (update.kind === 'execute' ? 'commandExecution' : update.kind === 'edit' ? 'fileChange' : old ?? update.kind ?? 'tool')
   }
@@ -541,6 +547,9 @@ export class AcpDriver implements ChatDriver {
     }
     if (option === 'permissionMode' && this.dialect.processBypass && (this.inProcessBypass() || value === 'bypass')) {
       throw new Rejection('chat-option-invalid', `${this.name} 切换全部放行模式需要重启会话进程`)
+    }
+    if (option === 'permissionMode' && this.dialect.processAuto && (this.inProcessAuto() || value === 'auto')) {
+      throw new Rejection('chat-option-invalid', `${this.name} 切换自动审核模式需要重启会话进程`)
     }
     if (option === 'effort') return this.changeEffort(value, id)
     const category = option === 'permissionMode' ? 'mode' : 'model'
@@ -1148,8 +1157,9 @@ export class AcpDriver implements ChatDriver {
       const choice = this.initialChoices.shift()
       if (!choice) return
       const { option, value } = choice
-      // Process-level bypass is already enabled by a CLI flag, not session/set_config_option.
+      // Process-level modes are already enabled by a CLI flag, not session/set_config_option.
       if (option === 'permissionMode' && value === 'bypass' && this.inProcessBypass()) continue
+      if (option === 'permissionMode' && value === 'auto' && this.inProcessAuto()) continue
       // Dialects with asyncLoadModels publish their model catalog in a follow-up config_option_update
       // right after session/load; wait for it instead of dropping saved model/effort choices.
       if (this.dialect.asyncLoadModels && this.options.resume && (option === 'model' || option === 'effort') && !this.options.providerModels && !this.config.some((entry) => entry.category === 'model')) {
@@ -1288,10 +1298,11 @@ export class AcpDriver implements ChatDriver {
     const effort = this.config.find((entry) => entry.category === 'thought_level')
     const readOnlyMode = this.readOnlyPermissionMode()
     const mappedModes = mode ? valuesOf(mode).flatMap((entry) => { const mapped = this.antumiMode(entry.value); return mapped && (!this.options.planOnly || mapped === 'plan') && (this.options.planOnly || !this.options.readOnly || mapped === readOnlyMode) ? [mapped] : [] }) : []
-    const permissionModes = this.allowProcessBypass() && !mappedModes.includes('bypass') ? [...mappedModes, 'bypass'] : mappedModes
+    const withAuto = this.allowProcessAuto() && !mappedModes.includes('auto') ? [...mappedModes, 'auto'] : mappedModes
+    const permissionModes = this.allowProcessBypass() && !withAuto.includes('bypass') ? [...withAuto, 'bypass'] : withAuto
     const commanded = Boolean(this.dialect.modeCommand)
     this.state.set({
-      permissionMode: commanded ? this.held : this.inProcessBypass() ? 'bypass' : (mode ? this.antumiMode(mode.currentValue) : null),
+      permissionMode: commanded ? this.held : this.inProcessBypass() ? 'bypass' : this.inProcessAuto() ? 'auto' : (mode ? this.antumiMode(mode.currentValue) : null),
       permissionModes: commanded ? this.commandModes() : permissionModes,
       model: model?.currentValue ?? null,
       models: model ? this.offered(valuesOf(model)).map((entry) => {
