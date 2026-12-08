@@ -537,7 +537,8 @@ export class AcpDriver implements ChatDriver {
     return id === undefined ? { pending: false, error: null } : { pending: this.requests.has(keyOf(id)), error: this.optionErrors.get(keyOf(id)) ?? null }
   }
 
-  private change(option: ChatOption, value: string, id: string): unknown {
+  // initial: setting up a start, where a process-flag mode may still need its session out of plan.
+  private change(option: ChatOption, value: string, id: string, initial = false): unknown {
     if (option === 'permissionMode' && this.options.planOnly && value !== 'plan') throw new Rejection('plan-only', '此阶段只能规划')
     if (option === 'permissionMode' && !this.options.planOnly && this.options.readOnly && value !== this.readOnlyPermissionMode()) throw new Rejection('plan-only', '只读成员不能换模式')
     if (option === 'permissionMode' && this.dialect.modeCommand) {
@@ -545,10 +546,10 @@ export class AcpDriver implements ChatDriver {
       if (!mode) throw new Rejection('chat-option-invalid', `${this.name} 不支持 ${value}`)
       return this.modePrompt(id, mode)
     }
-    if (option === 'permissionMode' && this.dialect.processBypass && (this.inProcessBypass() || value === 'bypass')) {
+    if (!initial && option === 'permissionMode' && this.dialect.processBypass && (this.inProcessBypass() || value === 'bypass')) {
       throw new Rejection('chat-option-invalid', `${this.name} 切换全部放行模式需要重启会话进程`)
     }
-    if (option === 'permissionMode' && this.dialect.processAuto && (this.inProcessAuto() || value === 'auto')) {
+    if (!initial && option === 'permissionMode' && this.dialect.processAuto && (this.inProcessAuto() || value === 'auto')) {
       throw new Rejection('chat-option-invalid', `${this.name} 切换自动审核模式需要重启会话进程`)
     }
     if (option === 'effort') return this.changeEffort(value, id)
@@ -1156,10 +1157,15 @@ export class AcpDriver implements ChatDriver {
     while (this.initialChoices.length) {
       const choice = this.initialChoices.shift()
       if (!choice) return
-      const { option, value } = choice
-      // Process-level modes are already enabled by a CLI flag, not session/set_config_option.
-      if (option === 'permissionMode' && value === 'bypass' && this.inProcessBypass()) continue
-      if (option === 'permissionMode' && value === 'auto' && this.inProcessAuto()) continue
+      const { option } = choice
+      let { value } = choice
+      // Process-level modes are enabled by a CLI flag, not session/set_config_option. A resumed
+      // session keeps its mode, so one left planning or read-only goes back to ask to act.
+      if (option === 'permissionMode' && ((value === 'bypass' && this.inProcessBypass()) || (value === 'auto' && this.inProcessAuto()))) {
+        const current = this.antumiMode(this.current('permissionMode') ?? '')
+        if (current !== 'plan' && current !== this.readOnlyPermissionMode()) continue
+        value = 'ask'
+      }
       // Dialects with asyncLoadModels publish their model catalog in a follow-up config_option_update
       // right after session/load; wait for it instead of dropping saved model/effort choices.
       if (this.dialect.asyncLoadModels && this.options.resume && (option === 'model' || option === 'effort') && !this.options.providerModels && !this.config.some((entry) => entry.category === 'model')) {
@@ -1170,7 +1176,7 @@ export class AcpDriver implements ChatDriver {
       if ((option !== 'permissionMode' || this.hasMode(value)) && this.current(option) === (option === 'permissionMode' ? this.nativeMode(value) : value)) continue
       try {
         const requestId = this.id(`initial-${option}`)
-        this.initial.set(keyOf(requestId), this.change(option, value, requestId))
+        this.initial.set(keyOf(requestId), this.change(option, value, requestId, true))
         return
       } catch (error) {
         // On a provider, any other model would be the agent's own account's.

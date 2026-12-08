@@ -259,6 +259,23 @@ describe('Cursor ACP', () => {
     expect(() => bypass.setOption('permissionMode', 'auto')).toThrow(/重启/)
   })
 
+  it('takes a session resumed while planning or read-only back to Agent under a process-flag mode', () => {
+    for (const [permissionMode, left] of [['auto', 'plan'], ['bypass', 'ask'], ['auto', 'agent']] as const) {
+      const driver = new CursorAcp('stage', { ...OPTIONS, resume: 'session', allowBypass: true, preferred: { permissionMode } })
+      due(driver)
+      receive(driver, { id: 'cursor-init', result: { protocolVersion: 1, agentCapabilities: { loadSession: true, promptCapabilities: { image: true } } } })
+      due(driver)
+      receive(driver, { id: 'cursor-session', result: { modes, models, configOptions: [{ ...modeConfig, currentValue: left }] } })
+      modelsRead(driver)
+      const sent = due(driver).map((frame) => Request.parse(frame))
+      const set = sent.filter((request) => request.method === 'session/set_config_option')
+      if (left === 'agent') expect(set).toEqual([])
+      else expect(set).toMatchObject([{ params: { configId: 'native-mode', value: 'agent' } }])
+      for (const request of set) receive(driver, { id: request.id, result: { configOptions: [{ ...modeConfig, currentValue: 'agent' }] } })
+      expect(items(driver, 'state').at(-1)).toMatchObject({ permissionMode })
+    }
+  })
+
   it('passes Cursor CLI --auto-review or --force for process-flag starts', () => {
     const base = { providerSessionId: null, resume: false, handoffPath: null, extraProjects: [] as const }
     expect(cursorAdapter.command({ ...base }).args).toEqual(['acp'])
