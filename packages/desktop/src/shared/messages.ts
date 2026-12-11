@@ -14255,6 +14255,10 @@ export const MESSAGES = {
     "zh": "关闭",
     "en": "Close"
   },
+  "AppUpdate.sessionsInTheWay": {
+    "zh": "下面的 Agent 或终端还在运行，停止后才能安装。",
+    "en": "These agents or terminals are still running; they must stop before installing."
+  },
   "AppUpdate.errorAgentsRunning": {
     "zh": "仍有 Agent 或终端在运行",
     "en": "agents or terminals are still running"
