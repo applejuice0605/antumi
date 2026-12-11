@@ -16,6 +16,23 @@ function image(width = 1536, height = 1872): Buffer {
   bytes.writeUInt32LE(((width - 1) | ((height - 1) << 14)) >>> 0, 21)
   return bytes
 }
+function pngChunk(type: string, data: Buffer): Buffer {
+  const out = Buffer.alloc(12 + data.length)
+  out.writeUInt32BE(data.length, 0); out.write(type, 4, 'ascii'); data.copy(out, 8)
+  return out
+}
+function pngImage(width = 1536, height = 1872, animated = false): Buffer {
+  const ihdr = Buffer.alloc(13)
+  ihdr.writeUInt32BE(width, 0); ihdr.writeUInt32BE(height, 4); ihdr[8] = 8; ihdr[9] = 6
+  const chunks = [
+    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+    pngChunk('IHDR', ihdr),
+    ...(animated ? [pngChunk('acTL', Buffer.alloc(8))] : []),
+    pngChunk('IDAT', Buffer.from([0x78, 0x9c, 0x63, 0x00, 0x00, 0x00, 0x02, 0x00, 0x01])),
+    pngChunk('IEND', Buffer.alloc(0))
+  ]
+  return Buffer.concat(chunks)
+}
 function archive(entries: Array<{ name: string; data: Buffer; mode?: number }>): Buffer {
   const parts: Buffer[] = [], central: Buffer[] = []; let offset = 0
   for (const { name, data, mode } of entries) {
@@ -367,5 +384,39 @@ describe('shared pet resource ecosystem', () => {
     for (let index = 0; index < MAX_COMMUNITY_PREVIEW_CACHE + 2; index++) await writeFile(path.join(previews, `${petDigest(Buffer.from(String(index)))}.webp`), image())
     await library.communityPreview({ slug: '002', spritesheetUrl: remote.spritesheetPath })
     expect(await readdir(previews)).toHaveLength(MAX_COMMUNITY_PREVIEW_CACHE)
+  })
+  it('supports static PNG spritesheets for validation, local import, community preview, and installation', async () => {
+    const bytes = pngImage(1536, 2288)
+    expect(validateCodexImage(bytes)).toEqual({ width: 1536, height: 2288, format: 'png' })
+    for (const bad of [pngImage(10, 10), pngImage(1536, 2288, true), bytes.subarray(0, bytes.length - 4)]) {
+      expect(() => validateCodexImage(bad)).toThrowError(expect.objectContaining({ reason: 'pet-invalid-image' }))
+    }
+
+    const localDir = path.join(home, 'local-png')
+    await mkdir(localDir)
+    await writeFile(path.join(localDir, 'spritesheet.png'), bytes)
+    const localImported = await library.importLocal(localDir)
+    expect(localImported.pet.id).toBe('local-png')
+    const localRead = CodexPetResourceData.parse(await library.read('local-png'))
+    expect(localRead.assets['spritesheet.png']).toBe(bytes.toString('base64'))
+
+    const pngUrl = 'https://assets.petdex.dev/pets/kirby/sprite.png'
+    const pngEntry = PetCommunityEntry.parse({
+      ...entry, slug: 'kirby', id: 'kirby', displayName: 'Kirby', spritesheetUrl: pngUrl, petJsonUrl: null
+    })
+    fetcher.mockImplementation(async (url) => {
+      if (String(url) === pngUrl) return new Response(new Uint8Array(bytes), { headers: { 'content-type': 'image/png' } })
+      if (String(url) === 'https://petdex.dev/api/install-pet/kirby') {
+        return new Response(JSON.stringify({ ok: true, pet: { slug: 'kirby', displayName: 'Kirby', spritesheetUrl: pngUrl, petJsonUrl: null } }))
+      }
+      return new Response(null, { status: 404 })
+    })
+    const preview = await library.communityPreview({ slug: 'kirby', spritesheetUrl: pngUrl, spriteVersion: 2 })
+    expect(preview.mimeType).toBe('image/png')
+    expect(preview.data).toBe(bytes.toString('base64'))
+    await library.communityInstall({ slug: 'kirby', entry: pngEntry })
+    const installed = CodexPetResourceData.parse(await library.read('kirby'))
+    expect(installed.assets['spritesheet.png']).toBe(bytes.toString('base64'))
+    expect((await readdir(path.join(root, 'kirby', '1.0.0'))).sort()).toEqual(['manifest.json', 'spritesheet.png'])
   })
 })

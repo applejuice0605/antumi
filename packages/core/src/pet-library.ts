@@ -1,7 +1,7 @@
 import { mkdir, mkdtemp, readFile, rm, rmdir, lstat, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { z } from 'zod'
-import { comparePetVersions, PetCatalog, PetManifest, CodexPetManifest, isCodexPetManifest, PetMetadata, petAssetFiles, type PetCatalogEntry, type PetLibraryState, type PetResourceData, type PetConflictStrategy, type PetImportResult, type PetCommunitySearchParams, type PetCommunitySearchResult, type PetCommunityPreviewResult, type PetLocalScanCandidate } from '@antumi/protocol'
+import { comparePetVersions, PetCatalog, PetManifest, CodexPetManifest, isCodexPetManifest, codexSpritesheetFile, PetMetadata, petAssetFiles, type CodexPetResourceData, type PetCatalogEntry, type PetLibraryState, type PetResourceData, type PetConflictStrategy, type PetImportResult, type PetCommunitySearchParams, type PetCommunitySearchResult, type PetCommunityPreviewResult, type PetLocalScanCandidate } from '@antumi/protocol'
 import { readJsonIfExists, writePrivateJson } from '@antumi/protocol/node'
 import fallback from '../../protocol/src/pet-catalog.json' with { type: 'json' }
 import { networkFailure } from './network-failure'
@@ -215,10 +215,11 @@ export class PetLibrary {
     const manifest = await this.manifest(id, record.version), folder = path.join(this.root, id, record.version)
     const files = new Map<string, Buffer>()
     if (isCodexPetManifest(manifest)) {
-      const file = path.join(folder, 'spritesheet.webp'), info = await lstat(file)
+      const assetName = codexSpritesheetFile(manifest)
+      const file = path.join(folder, assetName), info = await lstat(file)
       if (!info.isFile() || info.size > MAX_CODEX_ASSET_BYTES) throw new Rejection('pet-invalid-image')
-      const data = await readFile(file); files.set('spritesheet.webp', data); validateCodexFiles(manifest, files)
-      return { manifest, assets: { 'spritesheet.webp': data.toString('base64') } }
+      const data = await readFile(file); files.set(assetName, data); validateCodexFiles(manifest, files)
+      return { manifest, assets: { [assetName]: data.toString('base64') } as CodexPetResourceData['assets'] }
     }
     for (const name of petAssetFiles(manifest)) {
       const file = path.join(folder, name), info = await lstat(file)
