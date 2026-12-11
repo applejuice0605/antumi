@@ -62,6 +62,18 @@ hdiutil verify dist/Antumi-<版本>-macos-arm64.dmg                             
 
 `packages/desktop/dist/` 不进 git，产物留在那里，把完整路径告诉用户即可。
 
+### macOS 更新与隐私授权
+
+内置更新必须先确认本机 daemon 和 core 已退出，再替换 `.app`。仍有 Agent 或终端会话时，更新会保留原应用并列出这些会话；可以手动结束后重试，也可以明确确认「停止并更新」。确认只覆盖列表中展示的会话，新出现的会话需要重新确认。自动更新不强制停止会话。不要手动覆盖仍有后台进程运行的应用包。桌面窗口关闭不代表后台已退出。
+
+这与构建的签名身份是两个问题：ad-hoc 签名的 designated requirement 绑定具体代码构建，不能保证跨版本保留文件、网络卷、麦克风或屏幕录制等隐私授权。仅固定 bundle ID、应用路径或重置 TCC 不能提供稳定身份，也不要用放宽 designated requirement 或关闭系统保护来绕过检查。
+
+要让后续构建具备稳定的签名身份，需要持续使用同一受控签名身份，并保持 bundle ID 和 designated requirement 兼容。对外分发应使用有效的 Developer ID Application 证书，按 Apple 要求签名并公证。electron-builder 已支持发现或导入签名身份；本项目的 `afterPack` ad-hoc 签名只是无证书时的兜底，有证书时由后续签名覆盖。私钥、`.p12` 和密码不得提交仓库。
+
+本机可先用 `security find-identity -v -p codesigning` 检查证书，再对产物执行 `codesign --verify --deep --strict` 和 `codesign -d -r-` 核查签名与 designated requirement。即使切换到正式签名，首次迁移也可能需要重新授权；不能承诺所有 macOS 权限永远不再提示。
+
+Apple 说明：[TN3127: Inside Code Signing: Requirements](https://developer.apple.com/documentation/technotes/tn3127-inside-code-signing-requirements/)、[Creating distribution-signed code for macOS](https://developer.apple.com/documentation/xcode/creating-distribution-signed-code-for-the-mac/)。
+
 ## 正式发版
 
 在 `main` 上做。当前不在 `main`（例如在 `dev`）时，先问用户在哪个分支发版，不要自己合并或切分支。开始前 `git status` 应当是干净的，有别人的未提交改动就停下来问。

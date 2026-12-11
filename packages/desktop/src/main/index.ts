@@ -34,6 +34,7 @@ import { installedApps, openWith, type InstalledApp } from './open-with'
 import { AppUpdater, InstallBlocked } from './app-update'
 import { bundleOf, leftovers, relaunchBundle, stageFromDmg, swapBlocked, swapInto } from './app-bundle-swap'
 import { appImageBlocked, replaceAppImage } from './app-image-swap'
+import { replaceMacBundle } from './mac-update-backend'
 import { VisualizationPages } from './visualization-pages'
 import { AgentPreviewPages } from './agent-preview-pages'
 import { PluginPageBundles } from './plugin-page-bundles'
@@ -1202,9 +1203,11 @@ const updater = app.isPackaged || updateApi ? new AppUpdater({
     const bundle = bundleOf(app.getPath('exe'))
     if (!bundle) throw new Error('not-a-bundle')
     const staged = await stageFromDmg(installer, bundle, version)
-    await swapInto(bundle, staged)
-    // The daemon and core outlive the app (backend.ts): agents keep running, and the new version
-    // takes core over when it starts.
+    await replaceMacBundle({
+      stop: () => stopBackendForInstall(confirmed),
+      restore: ensureBackend,
+      replaceBundle: () => swapInto(bundle, staged)
+    })
     try {
       await relaunchBundle(bundle)
     } catch (error) {

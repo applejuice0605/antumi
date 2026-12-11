@@ -63,7 +63,7 @@ function InstallBlockers({ blockers }: { blockers: UpdateState['blockers'] }) {
         </> : conversation && <button type="button" className="button" onClick={() => selectConversation(conversation.id)}>{t('AppUpdate.open')}</button>}
       </li>)}
     </ul>
-    {window.antumi?.platform === 'win32' && <button type="button" className="button danger" onClick={() => void stopAndInstall()}>{t('AppUpdate.stopAndInstall')}</button>}
+    {(window.antumi?.platform === 'win32' || window.antumi?.platform === 'darwin') && <button type="button" className="button danger" onClick={() => void stopAndInstall()}>{t('AppUpdate.stopAndInstall')}</button>}
   </>
 }
 
