@@ -2969,6 +2969,10 @@ export const MESSAGES = {
     "zh": "技能",
     "en": "Skills"
   },
+  "ChatCommandMenu.completeOrClose": {
+    "zh": "{tab} 补全 {esc} 关闭",
+    "en": "{tab} to complete, {esc} to close"
+  },
   "ChatCommandMenu.navigateSelectCompleteClose": {
     "zh": "{value1} 选择 {value2} 选用 {value3} 补全 {value4} 关闭",
     "en": "{value1} Navigate {value2} Select {value3} Complete {value4} Close"
@@ -6523,6 +6527,10 @@ export const MESSAGES = {
   "FileMarkdown.image": {
     "zh": "图片",
     "en": "Image"
+  },
+  "FileMarkdown.frontmatter": {
+    "zh": "文档属性",
+    "en": "Properties"
   },
   "FileMenu.openInSidebar": {
     "zh": "在侧栏打开",
