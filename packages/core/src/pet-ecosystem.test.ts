@@ -414,6 +414,9 @@ describe('shared pet resource ecosystem', () => {
     await mkdir(localDir)
     await writeFile(path.join(localDir, 'spritesheet.png'), bytes)
     await writeFile(path.join(localDir, 'screenshot.png'), Buffer.alloc(9 * 1024 * 1024))
+    const upgradeRequired = expect.objectContaining({ reason: 'pet-client-upgrade-required' })
+    await expect(library.importLocal(localDir, 'reject', 'local', false)).rejects.toThrowError(upgradeRequired)
+    expect(library.state().installed).toHaveLength(0)
     const localImported = await library.importLocal(localDir)
     expect(localImported.pet.id).toBe('local-png')
     const localRead = CodexPetResourceData.parse(await library.read('local-png'))
@@ -433,7 +436,12 @@ describe('shared pet resource ecosystem', () => {
     const preview = await library.communityPreview({ slug: 'kirby', spritesheetUrl: pngUrl, spriteVersion: 2 })
     expect(preview.mimeType).toBe('image/png')
     expect(preview.data).toBe(bytes.toString('base64'))
-    await library.communityInstall({ slug: 'kirby', entry: pngEntry })
+    const params = { slug: 'kirby', entry: pngEntry }
+    await expect(library.communityInstall(params, false)).rejects.toThrowError(upgradeRequired)
+    expect(library.state().installed.map((pet) => pet.id)).toEqual(['local-png'])
+    const install = library.communityInstall(params)
+    await expect(library.communityInstall(params, false)).rejects.toThrowError(expect.objectContaining({ reason: 'pet-downloading' }))
+    await install
     const installed = CodexPetResourceData.parse(await library.read('kirby'))
     expect(installed.assets['spritesheet.png']).toBe(bytes.toString('base64'))
     expect((await readdir(path.join(root, 'kirby', '1.0.0'))).sort()).toEqual(['manifest.json', 'spritesheet.png'])

@@ -832,21 +832,21 @@ export function createRpcHandlers(
     'pets.read': async ({ id }, connection) => {
       const resource = await petLibrary().read(id)
       if (isCodexPetResource(resource) && codexSpritesheetFile(resource.manifest) === 'spritesheet.png' && !connection.reads?.has(PET_PNG_READ)) {
-        throw new Rejection('pet-invalid-image', 'PNG pets require a newer Antumi client')
+        throw new Rejection('pet-client-upgrade-required', 'PNG pets require a newer Antumi client')
       }
       return resource
     },
-    'pets.importLocal': ({ path, conflict, source }) => petLibrary().importLocal(path, conflict, source),
+    'pets.importLocal': ({ path, conflict, source }, connection) => petLibrary().importLocal(path, conflict, source, connection.reads?.has(PET_PNG_READ) ?? false),
     'pets.scanLocal': () => petLibrary().scanLocal(),
     'pets.communitySearch': (params) => petLibrary().communitySearch(params),
     'pets.communityPreview': async (params, connection) => {
       const preview = await petLibrary().communityPreview(params)
       if (preview.mimeType === 'image/png' && !connection.reads?.has(PET_PNG_READ)) {
-        throw new Rejection('pet-invalid-image', 'PNG pet previews require a newer Antumi client')
+        throw new Rejection('pet-client-upgrade-required', 'PNG pet previews require a newer Antumi client')
       }
       return preview
     },
-    'pets.communityInstall': (params) => petLibrary().communityInstall(params),
+    'pets.communityInstall': (params, connection) => petLibrary().communityInstall(params, connection.reads?.has(PET_PNG_READ) ?? false),
     'system.hello': ({ client, reads }, connection) => {
       connection.reads = new Set(reads ?? [])
       if (client?.kind === 'mobile') mobileService().authorize(connection, client.deviceId)
