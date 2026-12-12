@@ -548,14 +548,21 @@ describe('RoutineService', () => {
     })
     const { routine, dueAt } = dailySoon()
     clock = dueAt
-    await tick()
-    const [run] = runs(routine.id)
-    const question = () => conversations.chatPage(run!.id).items.find((item) => item.kind === 'question')
-    // Waiting, and so shown as something to look at, as any question is.
-    expect(question()).toMatchObject({ resolution: null })
-    expect(runs(routine.id)[0]).toMatchObject({ outcome: 'awaiting' })
-    await vi.waitFor(() => expect(question()).toMatchObject({ resolution: 'cancelled' }))
-    expect(JSON.stringify(daemon.written(conversations.get(run!.id).sessionId!))).toContain(UNATTENDED_QUESTION)
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    try {
+      await schedules.tick()
+      await vi.advanceTimersByTimeAsync(conversations.questionWaitMs - 1)
+      const [run] = runs(routine.id)
+      const question = () => conversations.chatPage(run!.id).items.find((item) => item.kind === 'question')
+      // Waiting, and so shown as something to look at, as any question is.
+      expect(question()).toMatchObject({ resolution: null })
+      expect(runs(routine.id)[0]).toMatchObject({ outcome: 'awaiting' })
+      await vi.advanceTimersByTimeAsync(1)
+      expect(question()).toMatchObject({ resolution: 'cancelled' })
+      expect(JSON.stringify(daemon.written(conversations.get(run!.id).sessionId!))).toContain(UNATTENDED_QUESTION)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('keeps a run unattended when the user answers the question it held for them', async () => {
