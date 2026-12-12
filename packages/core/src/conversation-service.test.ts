@@ -23,7 +23,7 @@ import { claudeEditDenials, claudeReadRules } from './agents/claude/claude-comma
 import { ChatLog } from './chat-log'
 import { Rejection } from './rejection'
 import { AttachmentStore } from './attachment-store'
-import { fakeChatDaemon } from './fake-chat-agent'
+import { fakeChatDaemon, forgetTestChats } from './fake-chat-agent'
 import { pngBytes } from './image-fixtures'
 import { ProjectRegistry } from './project-registry'
 import { GitService } from './git-service'
@@ -64,8 +64,11 @@ describe('ConversationService', () => {
   let daemon: ReturnType<typeof fakeChatDaemon>
   let service: ConversationService
 
+  // A restart can leave more than one service holding timers for the same test.
+  const services: ConversationService[] = []
   function serve(emit: (event: ConversationEvent) => void = () => {}): ConversationService {
     const next = new ConversationService(store, daemon, path.join(root, 'sessions'), emit, projects, attachmentsAt(root), null, path.join(root, 'worktrees'))
+    services.push(next)
     daemon.deliver = (event) => {
       if (event.event === 'data') next.handleData(event)
       else if (event.event === 'exit') next.handleExit(event.sessionId, event.exitCode)
@@ -145,6 +148,7 @@ describe('ConversationService', () => {
   afterEach(() => {
     vi.restoreAllMocks()
     vi.unstubAllEnvs()
+    services.splice(0).forEach(forgetTestChats)
     projects.close()
     favorites.close()
     store.close()
