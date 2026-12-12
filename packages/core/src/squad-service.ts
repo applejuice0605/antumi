@@ -415,7 +415,15 @@ export class SquadService {
   async control(id: string, action: 'stop' | 'resume'): Promise<SquadRun> {
     const run = this.store.run(id)
     if (action === 'stop') await this.stopRun(id, false)
-    else await this.resume(run.taskId)
+    else if (run.state === 'paused' && run.delivery && !run.openingPending && this.tasks.get(run.taskId).status === 'running') {
+      // Retry the saved batch through advance so another timeout gets the same bounded retries.
+      await this.serially(id, async () => {
+        const live = this.store.run(id)
+        if (live.state !== 'paused' || !live.delivery || this.latest(live.taskId)?.id !== id) return
+        this.announce(this.store.patchRun(id, { state: 'running', delivery: { ...live.delivery, wakeRetry: undefined } }))
+        this.tick()
+      })
+    } else await this.resume(run.taskId)
     return this.store.run(id)
   }
 

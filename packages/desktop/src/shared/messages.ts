@@ -10591,6 +10591,8 @@ export const MESSAGES = {
     "zh": "历史运行",
     "en": "Past runs"
   },
+  "SquadWorkPanel.teamPaused": {"zh": "团队已暂停", "en": "Team paused"},
+  "SquadWorkPanel.retryingLeader": {"zh": "正在重试唤醒队长", "en": "Retrying leader startup"},
   "SquadWorkPanel.wakeTimeout": {
     "zh": "队长多次启动超时，团队已暂停。成员结果已保留，点击「继续团队」重试。",
     "en": "The team paused after repeated leader startup timeouts. Member results are saved. Select Resume team to retry."

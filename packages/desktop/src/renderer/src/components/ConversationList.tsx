@@ -32,7 +32,7 @@ import { pinnedAgents } from '../pinned-agents'
 import { agentHome, useAgentHomeSupported } from '../agent-home'
 import { ConversationGroupActivity } from './ConversationGroupActivity'
 import { ConversationPeek, DiscussionPeek, useConversationPeek } from './ConversationPeek'
-import { conversationActivity } from '../work-activity'
+import { conversationActivity, latestSquadRun, squadStatusLabel } from '../work-activity'
 import { ContextMenu, MenuCheckboxItem, MenuItem, menuPoint, MenuRadioItem, MenuSubmenu, type MenuPoint } from './ContextMenu'
 import { AgentIcon, BoardIcon, ChatIcon, ChevronDownIcon, CloseIcon, FolderIcon, GroupChatIcon, PencilIcon, PinIcon, PlusIcon, SlidersIcon } from './icons'
 import { ProfileAvatar } from './AgentAvatar'
@@ -192,13 +192,19 @@ function ConversationMeta({ conversation, heading = 'none', origin = null }: { c
 
 // A task's row carries the board's icon, as the sidebar's 任务 entry has it, in the same status ring
 // as a conversation's mark; the task's own status is the pill in the meta line.
+function useSquadStatus(task: Task) {
+  return useCore((s) => task.squadId ? squadStatusLabel(task, latestSquadRun(task.id, s.squadRuns)) : null)
+}
+
 function TaskMark({ task, conversation }: { task: Task; conversation: Conversation }) {
+  const team = useSquadStatus(task)
   const unseen = useCore((s) => Boolean(s.unseen[conversation.id]))
   const glyph = conversationGlyph(conversation, unseen)
   const state = conversationState(conversation)
   const label = glyph === 'unseen' ? t('ConversationStatus.newActivity') : state.label
+  const status = (detail: string) => team && glyph === 'idle' ? team : `${team ?? STATUS_LABEL[task.status]} · ${detail}`
   return (
-    <span className="agent-status-mark task-mark" data-glyph={glyph} role="img" aria-label={`${t('sidebar.tasks')} · ${STATUS_LABEL[task.status]} · ${label}`} title={`${STATUS_LABEL[task.status]} · ${state.detail ?? label}`}>
+    <span className="agent-status-mark task-mark" data-glyph={glyph} role="img" aria-label={`${t('sidebar.tasks')} · ${status(label)}`} title={status(state.detail ?? label)}>
       <BoardIcon />
       {glyph !== 'idle' && <span className="agent-status-ring" aria-hidden="true" />}
     </span>
@@ -208,8 +214,10 @@ function TaskMark({ task, conversation }: { task: Task; conversation: Conversati
 // As a conversation's, with the task's status between the projects and how its chat stands.
 function TaskMeta({ task, conversation, heading = 'none', origin = null }: { task: Task; conversation: Conversation; heading?: GroupBy; origin?: string | null }) {
   const agent = agentLabel(conversation.agent)
+  const team = useSquadStatus(task)
   const activity = conversationActivity(conversation, conversation.agent)
   const state = activity?.detail ?? conversationState(conversation).label
+  const showActivity = !team || Boolean(activity)
   const projects = metaProjects(task.repos.map((repo) => repo.path), heading === 'project')
   const pullRequest = livePullRequests(usePullRequests(task.id))[0]
   return (
@@ -219,9 +227,9 @@ function TaskMeta({ task, conversation, heading = 'none', origin = null }: { tas
         ? <span className="conversation-agent" role="img" aria-label={conversation.profile.name} title={conversation.profile.name}><ProfileAvatar profile={conversation.profile} /></span>
         : <span className="conversation-agent" role="img" aria-label={agent} title={agent}><AgentIcon agent={conversation.agent} /></span>)}
       {projects !== null && <>{projects}{' · '}</>}
-      <span className="status-pill conversation-task-status" data-status={task.status}>{STATUS_LABEL[task.status]}</span>{' · '}
-      {pullRequest && <><PullRequestChip link={pullRequest} />{' · '}</>}
-      <span className="conversation-live" data-state={activity?.state}>{state}</span>
+      <span className="status-pill conversation-task-status" data-status={task.status}>{team ?? STATUS_LABEL[task.status]}</span>{(showActivity || pullRequest) && ' · '}
+      {pullRequest && <><PullRequestChip link={pullRequest} />{showActivity && ' · '}</>}
+      {showActivity && <span className="conversation-live" data-state={activity?.state}>{state}</span>}
     </>
   )
 }
