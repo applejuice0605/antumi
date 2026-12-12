@@ -132,7 +132,7 @@ const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0
 
 function validatePngImage(data: Buffer): { width: number; height: number } {
   if (data.length < 45 || !data.subarray(0, 8).equals(PNG_SIGNATURE)) throw new Error('Invalid PNG image')
-  let offset = 8, width = 0, height = 0, hasIhdr = false, hasIdat = false, hasIend = false
+  let offset = 8, width = 0, height = 0, hasIhdr = false, idatBytes = 0, hasIend = false
   while (offset < data.length) {
     if (offset + 12 > data.length) throw new Error('Truncated PNG chunk')
     const length = data.readUInt32BE(offset)
@@ -146,7 +146,7 @@ function validatePngImage(data: Buffer): { width: number; height: number } {
     } else if (tag === 'acTL') {
       throw new Error('Animated PNG is not supported')
     } else if (tag === 'IDAT') {
-      hasIdat = true
+      idatBytes += length
     } else if (tag === 'IEND') {
       if (length !== 0) throw new Error('Invalid PNG IEND')
       hasIend = true
@@ -155,7 +155,7 @@ function validatePngImage(data: Buffer): { width: number; height: number } {
     }
     offset = start + length + 4
   }
-  if (!hasIhdr || !hasIdat || !hasIend || offset !== data.length) throw new Error('Invalid PNG image')
+  if (!hasIhdr || idatBytes === 0 || !hasIend || offset !== data.length) throw new Error('Invalid PNG image')
   return { width, height }
 }
 
@@ -267,20 +267,53 @@ async function readLocalZip(data: Buffer): Promise<Map<string, Buffer>> {
   }
 }
 
+async function readDirectoryFile(filePath: string, maxBytes: number): Promise<Buffer> {
+  const details = await lstat(filePath)
+  if (!details.isFile()) throw new Rejection('pet-invalid-format', 'Only regular resource files are accepted')
+  if (details.size > maxBytes) throw new Rejection('pet-too-large')
+  return readFile(filePath)
+}
+
 export async function readLocalPet(sourcePath: string, source: 'codex' | 'local' = 'local'): Promise<PetPackage> {
   const info = await lstat(sourcePath).catch(() => { throw new Rejection('pet-missing-files', 'Pet source does not exist or cannot be read') })
   let files: Map<string, Buffer>
   const fallbackName = info.isDirectory() ? path.basename(sourcePath) : path.basename(sourcePath, path.extname(sourcePath))
   if (info.isDirectory()) {
-    files = new Map(); let total = 0
-    for (const item of await readdir(sourcePath, { withFileTypes: true })) {
-      if (!/\.(json|webp|png)$/i.test(item.name)) continue
-      const file = path.join(sourcePath, item.name), details = await lstat(file)
-      if (!details.isFile()) throw new Rejection('pet-invalid-format', 'Only regular resource files are accepted')
-      if (details.size > (item.name.endsWith('.json') ? 64 * 1024 : MAX_CODEX_ASSET_BYTES)) throw new Rejection('pet-too-large')
-      total += details.size
-      if (files.size >= 256 || total > 24 * 1024 * 1024) throw new Rejection('pet-too-large')
-      files.set(item.name, await readFile(file))
+    const entries = new Set(await readdir(sourcePath))
+    if (!entries.has('manifest.json') && !entries.has('pet.json') && !entries.has('spritesheet.webp') && !entries.has('spritesheet.png')) {
+      throw new Rejection('pet-invalid-format', 'No supported pet resources found')
+    }
+    files = new Map()
+    if (entries.has('manifest.json')) {
+      const manifestRaw = await readDirectoryFile(path.join(sourcePath, 'manifest.json'), 64 * 1024)
+      files.set('manifest.json', manifestRaw)
+      let manifest: PetManifest
+      try {
+        manifest = PetManifest.parse(JSON.parse(manifestRaw.toString('utf8')))
+      } catch (error) {
+        throw new Rejection('pet-invalid-format', error instanceof Error ? error.message : 'Unsupported pet format')
+      }
+      for (const name of petAssetFiles(manifest)) {
+        if (!entries.has(name)) throw new Rejection('pet-missing-files', 'Native pet images are missing')
+        files.set(name, await readDirectoryFile(path.join(sourcePath, name), MAX_CODEX_ASSET_BYTES))
+      }
+    } else {
+      if (entries.has('pet.json')) {
+        files.set('pet.json', await readDirectoryFile(path.join(sourcePath, 'pet.json'), 64 * 1024))
+      }
+      let raw: unknown
+      let meta: CodexPetJson
+      try {
+        raw = JSON.parse(files.get('pet.json')?.toString('utf8') ?? '{}')
+        meta = CodexPetJson.parse(raw)
+      } catch (error) {
+        throw new Rejection('pet-invalid-format', error instanceof Error ? error.message : 'Unsupported pet format')
+      }
+      const defaultSheet = !entries.has('spritesheet.webp') && entries.has('spritesheet.png') ? 'spritesheet.png' : 'spritesheet.webp'
+      const name = resourcePath(meta.spritesheetPath ?? defaultSheet)
+      if (name.includes('/') || !/\.(webp|png)$/i.test(name)) throw new Rejection('pet-invalid-format', 'Spritesheet must be a sibling WebP or PNG file')
+      if (!entries.has(name)) throw new Rejection('pet-missing-files', 'Missing spritesheet.webp/png or declared spritesheet')
+      files.set(name, await readDirectoryFile(path.join(sourcePath, name), MAX_CODEX_ASSET_BYTES))
     }
   } else if (info.isFile() && path.extname(sourcePath).toLowerCase() === '.zip') {
     if (info.size > MAX_LOCAL_PET_BYTES) throw new Rejection('pet-too-large')

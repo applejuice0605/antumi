@@ -1,6 +1,7 @@
 import { mkdir, mkdtemp, readFile, readdir, rm, symlink, utimes, writeFile } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
+import { deflateSync } from 'node:zlib'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { CodexPetResourceData, isCodexPetResource, PetCommunityEntry, type PetCommunitySearchResult } from '@antumi/protocol'
 import nativeManifest from '../../desktop/src/renderer/src/assets/pets/clay-manifest.json'
@@ -16,19 +17,31 @@ function image(width = 1536, height = 1872): Buffer {
   bytes.writeUInt32LE(((width - 1) | ((height - 1) << 14)) >>> 0, 21)
   return bytes
 }
+const CRC_TABLE = Uint32Array.from({ length: 256 }, (_, n) => {
+  let c = n
+  for (let k = 0; k < 8; k++) c = (c & 1) ? (0xedb88320 ^ (c >>> 1)) : (c >>> 1)
+  return c >>> 0
+})
+function crc32(data: Buffer): number {
+  let c = 0xffffffff
+  for (const byte of data) c = CRC_TABLE[(c ^ byte) & 0xff]! ^ (c >>> 8)
+  return (c ^ 0xffffffff) >>> 0
+}
 function pngChunk(type: string, data: Buffer): Buffer {
   const out = Buffer.alloc(12 + data.length)
   out.writeUInt32BE(data.length, 0); out.write(type, 4, 'ascii'); data.copy(out, 8)
+  out.writeUInt32BE(crc32(out.subarray(4, 8 + data.length)), 8 + data.length)
   return out
 }
-function pngImage(width = 1536, height = 1872, animated = false): Buffer {
+function pngImage(width = 1536, height = 1872, options: { animated?: boolean; emptyIdat?: boolean } = {}): Buffer {
   const ihdr = Buffer.alloc(13)
-  ihdr.writeUInt32BE(width, 0); ihdr.writeUInt32BE(height, 4); ihdr[8] = 8; ihdr[9] = 6
+  ihdr.writeUInt32BE(width, 0); ihdr.writeUInt32BE(height, 4); ihdr[8] = 8; ihdr[9] = 0
+  const idat = options.emptyIdat ? Buffer.alloc(0) : deflateSync(Buffer.alloc(height * (1 + width)))
   const chunks = [
     Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
     pngChunk('IHDR', ihdr),
-    ...(animated ? [pngChunk('acTL', Buffer.alloc(8))] : []),
-    pngChunk('IDAT', Buffer.from([0x78, 0x9c, 0x63, 0x00, 0x00, 0x00, 0x02, 0x00, 0x01])),
+    ...(options.animated ? [pngChunk('acTL', Buffer.alloc(8))] : []),
+    pngChunk('IDAT', idat),
     pngChunk('IEND', Buffer.alloc(0))
   ]
   return Buffer.concat(chunks)
@@ -388,13 +401,19 @@ describe('shared pet resource ecosystem', () => {
   it('supports static PNG spritesheets for validation, local import, community preview, and installation', async () => {
     const bytes = pngImage(1536, 2288)
     expect(validateCodexImage(bytes)).toEqual({ width: 1536, height: 2288, format: 'png' })
-    for (const bad of [pngImage(10, 10), pngImage(1536, 2288, true), bytes.subarray(0, bytes.length - 4)]) {
+    for (const bad of [
+      pngImage(10, 10),
+      pngImage(1536, 2288, { animated: true }),
+      pngImage(1536, 2288, { emptyIdat: true }),
+      bytes.subarray(0, bytes.length - 4)
+    ]) {
       expect(() => validateCodexImage(bad)).toThrowError(expect.objectContaining({ reason: 'pet-invalid-image' }))
     }
 
     const localDir = path.join(home, 'local-png')
     await mkdir(localDir)
     await writeFile(path.join(localDir, 'spritesheet.png'), bytes)
+    await writeFile(path.join(localDir, 'screenshot.png'), Buffer.alloc(9 * 1024 * 1024))
     const localImported = await library.importLocal(localDir)
     expect(localImported.pet.id).toBe('local-png')
     const localRead = CodexPetResourceData.parse(await library.read('local-png'))

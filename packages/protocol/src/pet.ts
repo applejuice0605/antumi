@@ -97,6 +97,7 @@ export const CodexPetGrid = z.object({
 export type CodexPetGrid = z.infer<typeof CodexPetGrid>
 export const CodexAsset = z.object({ size: z.number().int().positive().max(8 * 1024 * 1024), sha256: Digest })
 export type CodexAsset = z.infer<typeof CodexAsset>
+export const PET_PNG_READ = 'pets-png'
 export const CodexSpritesheetFile = z.enum(['spritesheet.webp', 'spritesheet.png'])
 export type CodexSpritesheetFile = z.infer<typeof CodexSpritesheetFile>
 export const CodexPetManifest = PetMetadata.extend({
