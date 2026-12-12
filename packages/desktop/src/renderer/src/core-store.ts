@@ -2,7 +2,7 @@ import type { AgentProfile, AutoInvestigationInfo, AutoInvestigationRun, Workbud
 import type { SearchCategory } from './search-palette'
 import { mergeCliStatuses } from './agent-cli-state'
 import { getLocale, t } from './i18n'
-import { accountsSupported, activeAccount, forChannels, isHelper, sourceRunStop, usageAccount, type AccountCheckin, type AccountCheckinClaim, type AccountCredits, type AccountKey, type AgentAccounts } from '@antumi/protocol'
+import { accountsSupported, activeAccount, agentDescriptor, forChannels, isHelper, sourceRunStop, usageAccount, type AccountCheckin, type AccountCheckinClaim, type AccountCredits, type AccountKey, type AgentAccounts } from '@antumi/protocol'
 import { useEffect, useMemo, useState } from 'react'
 import { create } from 'zustand'
 import {
@@ -1656,8 +1656,14 @@ export function useWorkbuddyPluginsSupported(): boolean {
   return useCore((s) => s.rpc?.features.includes('workbuddy-plugins') ?? false)
 }
 
-export function useAccountBrowserSignInSupported(): boolean {
-  return useCore((s) => s.rpc?.features.includes('account-browser-sign-in') ?? false)
+// The editions of an agent whose accounts core signs in in the browser: WorkBuddy's since account-browser-sign-in, those of any
+// agent's descriptor since account-browser-sign-in-agents. None where core does not.
+export function useAccountBrowserSignInEditions(agent: AgentKind): readonly string[] {
+  const offered = useCore((s) => {
+    const features = s.rpc?.features ?? []
+    return features.includes('account-browser-sign-in') && (Boolean(agentDescriptor(agent).accountCredits) || features.includes('account-browser-sign-in-agents'))
+  })
+  return offered ? agentDescriptor(agent).accountBrowserSignIn?.editions ?? [] : []
 }
 
 export async function clearAccountCredits(agent: AgentKind, id: string): Promise<void> {
