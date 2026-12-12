@@ -106,4 +106,21 @@ describe('Antigravity model choices', () => {
     expect(failedHtml).toContain('data-tone="warning"')
     expect(renderToStaticMarkup(AgentModelPicker({ catalog, choice: { model: 'flash' }, onChange: () => {}, onRefresh, refreshFailed: true, refreshing: true }))).not.toContain('data-tone="warning"')
   })
+
+  it('offers the default back: nothing picked leaves the default checked and naming what runs', () => {
+    const element = picker({}, () => {})
+    expect(element.props.model).toBeNull()
+    expect(element.props.resolvedModel).toBe('flash')
+    expect(element.props.defaultChoice).toMatchObject({ description: catalog.models.find((each) => each.isDefault)?.label })
+    expect(renderToStaticMarkup(element)).toContain('Antigravity Flash')
+  })
+
+  it('clears the picked model and effort when the default is chosen', () => {
+    const changed = vi.fn<(next: ModelChoice) => void>()
+    const element = picker({ model: 'neon', effort: 'high' }, changed)
+    expect(element.props.model).toBe('neon')
+    expect(element.props.resolvedModel).toBe('neon')
+    element.props.onDefault?.()
+    expect(changed).toHaveBeenCalledWith({})
+  })
 })

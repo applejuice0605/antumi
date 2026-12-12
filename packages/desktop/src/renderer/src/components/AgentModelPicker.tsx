@@ -6,8 +6,9 @@ import { effortLabel } from './ChatOptionsBar'
 import { RefreshIcon } from './icons'
 
 // An agent's model and effort, picked the way the composer picks them: one picker for both, the
-// default model shown by name so it always says what will run. While the agent's models are on
-// their way, or it lists none, it says so and takes nothing.
+// default model shown by name so it always says what will run, and a "default" entry in the menu
+// so a picked model can be given back to the one the agent would run anyway. While the agent's
+// models are on their way, or it lists none, it says so and takes nothing.
 export function AgentModelPicker({ catalog, choice, onChange, size, placement = 'below', align = 'start', disabled = false, onRefresh, refreshing = false, refreshFailed = false }: {
   catalog: ChatCatalog | null | undefined
   choice: ModelChoice
@@ -33,7 +34,10 @@ export function AgentModelPicker({ catalog, choice, onChange, size, placement = 
       return (
         <ChatModelPicker
           models={saved ? [{ value: saved, label: saved, description: t('AgentModelPicker.unlisted'), efforts: choice.effort ? [{ value: choice.effort, label: effortLabel(choice.effort) }] : [] }, ...listed] : listed}
-          model={current ?? null}
+          model={saved ?? modelId ?? null}
+          resolvedModel={current ?? null}
+          defaultChoice={{ label: t('AgentModelPicker.defaultOption'), description: defaultModel?.label ?? null }}
+          onDefault={() => onChange({})}
           effort={(saved ? choice.effort : effort) ?? null}
           size={size}
           placement={placement}
