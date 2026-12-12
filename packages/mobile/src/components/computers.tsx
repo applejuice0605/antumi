@@ -4,7 +4,7 @@ import { ago, t } from '../i18n'
 import { push } from '../navigation'
 import { connect, useSession, type LinkStatus } from '../session'
 import { sshAvailable } from '../ssh'
-import type { Computer } from '../storage'
+import { computerLabel, type Computer } from '../storage'
 import { radius, space, type, useTheme, type Theme } from '../theme'
 import { Sheet } from './sheet'
 import { ListGroup, RowDivider, ROW_PADDING, tap } from './ui'
@@ -48,7 +48,7 @@ function ComputerRow({ computer, checked, onPress }: { computer: Computer; check
       <View style={[styles.tile, { backgroundColor: theme.raised }]}><Laptop size={20} color={theme.text} strokeWidth={1.8} /></View>
       <View style={styles.main}>
         <View style={styles.line}>
-          <Text style={[type.rowTitle, styles.flex, { color: theme.text }]} numberOfLines={1}>{computer.name}</Text>
+          <Text style={[type.rowTitle, styles.flex, { color: theme.text }]} numberOfLines={1}>{computerLabel(computer)}</Text>
           <Text style={[type.meta, { color: theme.text3 }]}>{computer.access === 'operate' ? t('accessOperate') : t('accessView')}</Text>
         </View>
         <View style={styles.line}>

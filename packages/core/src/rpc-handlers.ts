@@ -902,7 +902,7 @@ export function createRpcHandlers(
     'mobile.cancelPairing': () => mobileService().cancelPairing(),
     'mobile.confirmPairing': ({ pairingId, access }) => mobileService().confirmPairing(pairingId, access),
     'mobile.setAccess': ({ deviceId, access }) => mobileService().setAccess(deviceId, access),
-    'mobile.revoke': ({ deviceId }) => mobileService().revoke(deviceId),
+    'mobile.revoke': ({ deviceId }, connection) => mobileService().revoke(deviceId, connection),
     'mobile.pushKey': (_params, connection) => mobileService().pushKey(connection),
     'mobile.setPush': ({ subscription }, connection) => { mobileService().setPush(connection, subscription); return OK },
     'mobile.setOfflineAlerts': (preferences, connection) => mobileService().setOfflineAlerts(connection, preferences),

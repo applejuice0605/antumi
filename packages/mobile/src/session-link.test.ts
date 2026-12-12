@@ -88,7 +88,8 @@ vi.mock('./ssh', () => ({ ...sshNative, sshAvailable: false }))
 vi.mock('./storage', () => ({
   phoneKey: vi.fn(async () => ({})), loadComputers: vi.fn(async () => []), loadSettings: vi.fn(async () => ({ lock: false, backgroundConnection: false, conversationAlerts: false })),
   readCache: vi.fn(async () => ({ conversations: [], chats: {} })), saveComputers: vi.fn(async () => {}), saveSettings: vi.fn(async () => {}),
-  dropCache: vi.fn(), writeCache: vi.fn(async () => {})
+  dropCache: vi.fn(), writeCache: vi.fn(async () => {}),
+  computerLabel: (computer: { name: string; customName?: string }) => computer.customName?.trim() || computer.name
 }))
 
 import { loadComputers, loadSettings, readCache, saveComputers, saveSettings } from './storage'
@@ -171,6 +172,61 @@ it('probes an open link on iOS when the app comes back', async () => {
   } finally {
     ;(Platform as { OS: string }).OS = 'android'
   }
+})
+
+
+it('renames a computer only on this phone', async () => {
+  await session.boot()
+  session.useSession.setState({ computers: [computer] })
+
+  await session.renameComputer(computer.key, '  Studio  ')
+
+  expect(session.useSession.getState().computers.find((each) => each.key === computer.key))
+    .toMatchObject({ name: 'Computer', customName: 'Studio' })
+  expect(saveComputers).toHaveBeenLastCalledWith([expect.objectContaining({ key: computer.key, customName: 'Studio' })])
+})
+
+it('asks the computer to remove this phone when unpairing with revoke', async () => {
+  await session.boot()
+  session.useSession.setState({ computers: [computer] })
+  const phone = link()
+  phone.connection.welcome.features.push('mobile-self-revoke')
+  transport.mockResolvedValueOnce(phone.connection)
+  await session.connect(computer.key)
+  phone.call.mockClear()
+
+  const removed = await session.forget(computer.key, { revoke: true })
+
+  expect(removed).toBe(true)
+  expect(phone.call).toHaveBeenCalledWith('mobile.revoke', { deviceId: computer.deviceId })
+})
+
+it('does not announce a removal an older computer cannot do', async () => {
+  await session.boot()
+  session.useSession.setState({ computers: [computer] })
+  const phone = link()
+  transport.mockResolvedValueOnce(phone.connection)
+  await session.connect(computer.key)
+  phone.call.mockClear()
+
+  const removed = await session.forget(computer.key, { revoke: true })
+
+  expect(removed).toBe(false)
+  expect(phone.call).not.toHaveBeenCalledWith('mobile.revoke', expect.anything())
+})
+
+it('unpairs locally without touching the computer', async () => {
+  await session.boot()
+  session.useSession.setState({ computers: [computer] })
+  const phone = link()
+  transport.mockResolvedValueOnce(phone.connection)
+  await session.connect(computer.key)
+  phone.call.mockClear()
+
+  const removed = await session.forget(computer.key)
+
+  expect(removed).toBe(true)
+  expect(phone.call).not.toHaveBeenCalledWith('mobile.revoke', expect.anything())
 })
 
 describe('project filters on a paired computer', () => {
@@ -1265,7 +1321,7 @@ describe('phone link ownership', () => {
 
     it('discards the replaced pairing on another computer without inheriting its notice choice', async () => {
       const { reset, useNavigation } = await import('./navigation')
-      const old = { ...other, offlineAlerts: true, offlineRecovery: true }
+      const old = { ...other, customName: 'Studio', offlineAlerts: true, offlineRecovery: true }
       computerNotices.delivered.set(pairingOf(old), 'prior-process')
       vi.mocked(loadComputers).mockResolvedValueOnce([computer, old])
       transport.mockResolvedValueOnce(link().connection)
@@ -1279,7 +1335,7 @@ describe('phone link ownership', () => {
       expect(computerNotices.discard).toHaveBeenCalledWith(pairingOf(old))
       expect(computerNotices.delivered.has(pairingOf(old))).toBe(false)
       const paired = session.useSession.getState().computers[0]!
-      expect(paired).toMatchObject({ key: old.key, offlineAlerts: false, offlineRecovery: false })
+      expect(paired).toMatchObject({ key: old.key, customName: 'Studio', offlineAlerts: false, offlineRecovery: false })
       expect(paired.pairedAt).not.toBe(old.pairedAt)
       await session.disconnect()
     })

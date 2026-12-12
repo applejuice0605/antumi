@@ -63,7 +63,7 @@ import { quotaProviders } from './quota-text'
 import { quotaNotices, conversationOnScreen, forgetPush, onPushChanged, pushOwnsAlert, stopPush, syncPush } from './push'
 import { appearanceOf, paletteOf, type AppearanceChoice, type PaletteName } from './appearance-choice'
 import { applyLook } from './theme'
-import { dropCache, loadComputers, loadSettings, phoneKey, readCache, saveComputers, saveSettings, writeCache, type Computer, type ProjectFilterTab, type Settings } from './storage'
+import { computerLabel, dropCache, loadComputers, loadSettings, phoneKey, readCache, saveComputers, saveSettings, writeCache, type Computer, type ProjectFilterTab, type Settings } from './storage'
 import { todosShown } from './conversation-todos'
 import { closeSshTunnel, forgetSshPassword, listSshKeys, openSshTunnel, runSshHelper, saveSshPassword, sshAvailable, sshError, type SshTunnelInfo } from './ssh'
 import type { SshConfig, SshEndpoint } from './ssh-config'
@@ -199,7 +199,7 @@ async function configureComputerPush(computer: Computer): Promise<void> {
   if (!computerNotices.pushAvailable) return
   const preference = offlinePushPreferences(computer)
   await computerNotices.configurePush(offlinePairing(computer), preference.enabled, preference.recovery,
-    preference.revision, computer.name, computer.lastOnlineAt ?? 0)
+    preference.revision, computerLabel(computer), computer.lastOnlineAt ?? 0)
 }
 
 async function syncOfflinePush(link: MobileConnection, computer: Computer): Promise<void> {
@@ -228,7 +228,8 @@ function updateOfflinePush(computer: Computer): void {
 const offline = new OfflineAlerts({
   token: randomUUID,
   show: (notice) => {
-    const name = useSession.getState().computers.find((each) => offlinePairing(each) === notice.computer)?.name ?? ''
+    const computer = useSession.getState().computers.find((each) => offlinePairing(each) === notice.computer)
+    const name = computer ? computerLabel(computer) : ''
     return notice.kind === 'recovery'
       ? computerNotices.recover(notice.computer, name, t('offlineNoticeRecovered'), notice.token, notice.offlineToken)
       : computerNotices.show(notice.computer, name, t('offlineNoticeBody', { when: clock(notice.lastOnlineAt) }), notice.token, true)
@@ -2117,8 +2118,9 @@ export async function pair(text: string, onCode: (code: string) => void, route: 
       access: link.welcome.access, pairedAt: Math.max(Date.now(), (replaced?.pairedAt ?? 0) + 1), lastOnlineAt: Date.now(),
       // A new pairing starts with its own choices; no other computer's notice follows it.
       offlineAlerts: false, offlineRecovery: false,
-      // How to reach this computer does not change with a new pairing of the same computer.
-      ssh: replaced?.ssh
+      // How to reach this computer, and the name this phone gave it, do not change with a new
+      // pairing of the same computer.
+      ssh: replaced?.ssh, customName: replaced?.customName
     }
     void updateComputers((computers) => [computer, ...computers.filter((each) => each.key !== code.key)]).catch(() => say(t('settingsSaveFailed')))
     watched.clear()
@@ -2210,8 +2212,9 @@ export async function pairOverSsh(config: SshConfig, access: 'operate' | 'view',
       key: code.key, name: link.welcome.computer, port: code.port, hosts: code.hosts, bridges: code.bridges ?? [], deviceId: link.welcome.deviceId,
       access: link.welcome.access, pairedAt: Math.max(Date.now(), (replaced?.pairedAt ?? 0) + 1), lastOnlineAt: Date.now(),
       offlineAlerts: false, offlineRecovery: false,
-      // Core's pairing link names the port its gateway actually listens on.
-      ssh: { ...config, gatewayPort: code.port }
+      // Core's pairing link names the port its gateway actually listens on; the name this phone
+      // gave the computer survives a new pairing of the same one.
+      ssh: { ...config, gatewayPort: code.port }, customName: replaced?.customName
     }
     // The typed password serves this process's reconnects; when the form asked to save it, the
     // native store keeps it too. A blank field leaves an already saved password alone.
@@ -2260,11 +2263,40 @@ async function unregisterPush(link: MobileConnection): Promise<void> {
   }
 }
 
-export async function forget(computerKey: string): Promise<void> {
-  if (forgetting.has(computerKey)) return
+// A label only this phone uses: the computer keeps calling itself whatever it does.
+export async function renameComputer(computerKey: string, name: string): Promise<void> {
+  const label = name.trim()
+  if (!label) return
+  await updateComputers((computers) => computers.map((each) => each.key === computerKey ? { ...each, customName: label } : each))
+  const computer = useSession.getState().computers.find((each) => each.key === computerKey)
+  if (computer) void configureComputerPush(computer).catch(() => {})
+}
+
+export async function forget(computerKey: string, options: { revoke?: boolean } = {}): Promise<boolean> {
+  if (forgetting.has(computerKey)) return false
   forgetting.add(computerKey)
   const current = useSession.getState().current === computerKey
   if (pairing?.computer === computerKey) pairing.cancel()
+  const computer = useSession.getState().computers.find((each) => each.key === computerKey)
+  // A phone may remove its own device from the computer before the link goes; the computer closes
+  // this link right after answering, so a missing answer counts as failure.
+  let revoked = true
+  if (options.revoke) {
+    revoked = false
+    const revoking = current ? connection : null
+    if (revoking && computer?.deviceId && revoking.welcome.features.includes('mobile-self-revoke')) {
+      let cancelDeadline = () => {}
+      const deadline = new Promise<boolean>((resolve) => { cancelDeadline = scheduleLink(() => resolve(false), 5_000) })
+      try {
+        revoked = await Promise.race([
+          revoking.call('mobile.revoke', { deviceId: computer.deviceId }).then(() => true, () => false),
+          deadline
+        ])
+      } finally {
+        cancelDeadline()
+      }
+    }
+  }
   // Keep the old transport only long enough to unregister on the computer.
   const link = current ? detachLink() : null
   const closed = link ? unregisterPush(link).finally(() => link.close()) : undefined
@@ -2272,7 +2304,6 @@ export async function forget(computerKey: string): Promise<void> {
   void closed?.catch(() => {})
   try {
     clearConversationNotices(computerKey)
-    const computer = useSession.getState().computers.find((each) => each.key === computerKey)
     if (computer) discardOfflineNotice(computer)
     if (current) {
       clearOfflineTimer()
@@ -2295,6 +2326,7 @@ export async function forget(computerKey: string): Promise<void> {
       forgetting.delete(computerKey)
     }
   }
+  return revoked
 }
 
 export function dismissNotice(): void {
