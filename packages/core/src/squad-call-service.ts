@@ -300,8 +300,9 @@ export class SquadCallService {
     void this.squads.setPermissionMode(run.id, mode, allowBypass).catch((error: unknown) => console.error('[antumi-core] following the calling conversation\'s mode failed', error))
   }
   private patch(id: string, fields: Partial<SquadCall>): SquadCall {
-    if (fields.state && fields.state !== 'review') fields.completed = undefined
-    const call = this.described(this.store.patch(id, fields)); this.options.changed(call); return call
+    // Only a hand-back can be accepted: any other state drops the mark.
+    const patch = fields.state && fields.state !== 'review' ? { ...fields, completed: undefined } : fields
+    const call = this.described(this.store.patch(id, patch)); this.options.changed(call); return call
   }
   private serially<T>(action: () => Promise<T>): Promise<T> {
     const next = this.chain.catch(() => {}).then(action); this.chain = next; return next
