@@ -1098,7 +1098,7 @@ describe('squad execution', () => {
     expect(squads.runs(taskId)).toEqual([])
   })
 
-  it('has the leader plan with the user first, then lead on from that same planning', async () => {
+  it.each([false, true])('continues the approved leader plan in the same conversation (retry: %s)', async (retry) => {
     const planned = await squads.start(taskId, false, { permissionMode: 'acceptEdits' }, squad.id, undefined, true)
     expect(planned).toMatchObject({ status: 'pending', squadId: squad.id, agent: 'claude', launch: { permissionMode: 'acceptEdits' } })
     expect(squads.runs(taskId)).toEqual([])
@@ -1119,7 +1119,19 @@ describe('squad execution', () => {
     await waitFor(() => chats.get(conversationId).chat?.turn === 'awaiting')
     expect(service.get(taskId).awaitingInput).toBe(true)
     const item = chats.chatPage(conversationId).items.find((entry) => entry.kind === 'approval' && entry.requestId === 'leader-plan')!
-    const started = await squads.start(taskId, false, { permissionMode: 'acceptEdits' }, squad.id, { stageId: item.stageId, requestId: 'leader-plan' })
+    const approval = { stageId: item.stageId, requestId: 'leader-plan' }
+    const start = (plan?: typeof approval) => squads.start(taskId, false, { permissionMode: 'acceptEdits' }, squad.id, plan)
+    if (retry) {
+      vi.spyOn(chats, 'startForTask').mockRejectedValueOnce(new Error('leader launch failed'))
+      await expect(start(approval)).rejects.toThrow('leader launch failed')
+      expect(service.get(taskId)).toMatchObject({
+        status: 'pending', squadId: squad.id, conversationId,
+        plan: { ...approval, approved: true, markdown: '# Build does it, Review checks it' }
+      })
+      expect(squads.runs(taskId)).toEqual([])
+    }
+    const started = await start(retry ? undefined : approval)
+    expect(squads.runs(taskId)).toHaveLength(1)
     expect(started).toMatchObject({ status: 'running', conversationId, plan: { approved: true, markdown: '# Build does it, Review checks it' } })
     expect(current()).toMatchObject({ state: 'running', leaderConversationId: conversationId, permissionMode: 'acceptEdits' })
     expect(chats.get(conversationId)).toMatchObject({ workspaceReadOnly: true, readOnlyByInstruction: true, planOnly: false, chatOptions: { permissionMode: 'acceptEdits' } })

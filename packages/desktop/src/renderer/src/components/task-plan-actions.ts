@@ -1,6 +1,7 @@
 import { startKind, type Squad, type Task } from '@antumi/protocol'
 import { perform, setTaskStarting, useCore } from '../core-store'
 import type { ChatSurface } from './chat-surface'
+import { performStart } from '../start-report'
 
 export function taskPlanActions(
   task: Task, tasks: Record<string, Task>, planOnly: boolean, squad: Squad | null, onStarted?: (id: string) => void
@@ -17,7 +18,7 @@ export function taskPlanActions(
             if (useCore.getState().startingTasks.includes(task.id)) return
             setTaskStarting(task.id, true)
             try {
-              const started = await perform((rpc) => rpc.call('squads.start', {
+              const started = await performStart(() => task.conversationId, (rpc) => rpc.call('squads.start', {
                 id: task.id, squadId: squad.id, ...(task.launch.permissionMode ? { permissionMode: task.launch.permissionMode } : {}), allowBypass: true,
                 plan: { stageId: item.stageId, requestId: item.requestId }
               }))
