@@ -29,7 +29,7 @@ import { Spinner } from './Spinner'
 import { useTaskHandoff } from './TaskHandoff'
 import { useTodosShown } from '../conversation-todos'
 import { WorkingSummary } from './WorkingSummary'
-import { useTaskActivity } from '../work-activity'
+import { squadStatusLabel, useTaskActivity } from '../work-activity'
 import { conversationFailureKeys, dismissPetFailures } from '../pet-dismissed-failures'
 
 // What the task kept of a plan in its chat: saved for when it can run. An approved one reads as its
@@ -158,7 +158,7 @@ export function TaskChat({ taskId }: { taskId: string }) {
           <BranchStatus target={{ kind: 'task', id: task.id }} updatedAt={task.updatedAt} />
           {conversation && <ChatRulesChip conversation={conversation} onOpen={showTaskRules} />}
           <span className="status-pill" data-status={task.status}>
-            {STATUS_LABEL[task.status]}
+            {squadStatusLabel(task, runs[0]) ?? STATUS_LABEL[task.status]}
           </span>
           <TaskAlerts task={task} />
           <span className="muted mono">{shortTaskId(task.id)}</span>

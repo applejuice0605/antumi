@@ -13,6 +13,7 @@ import { fakeChatDaemon } from './fake-chat-agent'
 import { STEER_TIMING } from './chat-host'
 import { ProjectConfigStore } from './project-config'
 import { ProjectRegistry } from './project-registry'
+import { Rejection } from './rejection'
 import { SquadService } from './squad-service'
 import { SquadStore } from './squad-store'
 import { TaskService } from './task-service'
@@ -1311,6 +1312,50 @@ describe('squad execution', () => {
     expect(daemon.spawns).toHaveLength(before)
     complete(sessionId)
     await waitFor(() => current().works[0]?.delivered === true)
+  })
+
+  async function timeOutWake() {
+    await start(); await dispatch(id(2)); await releaseLeader()
+    const resume = vi.spyOn(service, 'resumeSquadLeader').mockRejectedValueOnce(new Rejection('chat-start-timeout'))
+    complete(workSession(current().works[0]!))
+    await waitFor(() => current().delivery?.wakeRetry?.failures === 1)
+    return resume
+  }
+
+  it('backs off across ticks and restart, then delivers the original batch once', async () => {
+    const resume = await timeOutWake()
+    const batch = current().delivery!
+    await restartSquads()
+    await squads.reconcile()
+    expect(resume).toHaveBeenCalledTimes(1)
+    await waitFor(() => current().works[0]?.delivered === true)
+    expect(resume).toHaveBeenCalledTimes(2)
+    expect(chats.messages(leaderId()).filter((entry) => entry.eventKey === `chat:${batch.id}:user`)).toHaveLength(1)
+  })
+
+  it('pauses on the third timeout and retains the batch for manual resume', async () => {
+    const resume = await timeOutWake()
+    const batch = current().delivery!
+    await restartSquads()
+    store.patchRun(current().id, { delivery: { ...batch, wakeRetry: { failures: 2, retryAt: Date.now() - 1 } } })
+    resume.mockRejectedValueOnce(new Rejection('chat-start-timeout'))
+    await squads.reconcile()
+    expect(current()).toMatchObject({ state: 'paused', delivery: { id: batch.id, wakeRetry: { failures: 3, retryAt: null } } })
+    expect(service.get(taskId).awaitingInput).toBe(true)
+    resume.mockRejectedValueOnce(new Rejection('chat-start-timeout'))
+    await squads.control(current().id, 'resume')
+    await waitFor(() => current().delivery?.wakeRetry?.failures === 1)
+    expect(current().delivery?.id).toBe(batch.id)
+    await waitFor(() => current().works[0]?.delivered === true)
+    expect(current().delivery).toBeNull()
+  })
+
+  it('honours a user stop during backoff', async () => {
+    const resume = await timeOutWake()
+    await squads.control(current().id, 'stop')
+    await squads.reconcile()
+    expect(current()).toMatchObject({ state: 'paused', delivery: null })
+    expect(resume).toHaveBeenCalledTimes(1)
   })
 
   it('deduplicates a persisted result batch even when delivery acknowledgement was lost', async () => {
