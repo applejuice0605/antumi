@@ -1046,7 +1046,7 @@ export function createRpcHandlers(
     'tasks.startOptions': ({ id }) => service.startOptions(id),
     'tasks.move': async ({ id, status }) => {
       if (service.isLaunching(id)) throw new Rejection('run-in-progress')
-      if (service.get(id).squadId && status === 'done') await squads?.cancel(id)
+      if (service.get(id).squadId && status === 'done' && squads) return userTask(id, () => squads.complete(id))
       return userTask(id, () => service.move(id, status))
     },
     'tasks.redo': ({ id, reason }) => userTask(id, () => service.redo(id, reason)),
