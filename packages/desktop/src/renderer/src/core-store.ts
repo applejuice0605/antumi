@@ -2361,10 +2361,11 @@ export function retryChatSettings(): void {
 }
 
 // One loop for the app's lifetime; survives core restarts (new port and token). The card of
-// waiting requests needs tasks, chats and active squad runs: it asks for nothing else, and starts
+// waiting requests needs tasks, chats, squads and active runs: it asks for nothing else, and starts
 // nothing (the browser host) that the main window already does.
 export function startCoreConnection(scope: 'app' | 'requests' | 'pet' = 'app'): void {
   const full = scope === 'app'
+  const withSquads = full || scope === 'requests'
   const withPetContext = scope === 'app' || scope === 'pet'
   void (async () => {
     let retryMs = RETRY_MS
@@ -2426,7 +2427,7 @@ export function startCoreConnection(scope: 'app' | 'requests' | 'pet' = 'app'): 
           attentionSummaryLoading: true, attentionSummaryError: null, agentCli: {},
           ...(full ? { accounts: null, usage: null, accountUsage: [] } : {})
         })
-        if (full) rpc.on('squads.changed', ({ squad }) => {
+        if (withSquads) rpc.on('squads.changed', ({ squad }) => {
           squadChanges?.set(squad.id, squad)
           useCore.setState((state) => ({ squads: { ...state.squads, [squad.id]: squad } }))
         })
@@ -2646,7 +2647,7 @@ export function startCoreConnection(scope: 'app' | 'requests' | 'pet' = 'app'): 
           })
         }
         if (supportsProfiles) void loadAgentProfiles(rpc)
-        if (full && rpc.features.includes('squads')) {
+        if (withSquads && rpc.features.includes('squads')) {
           const changes = squadChanges = new Map()
           void optionalStartupRead(rpc.call('squads.list', {})).then((squads) => {
             squadChanges = null
