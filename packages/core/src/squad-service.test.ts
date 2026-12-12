@@ -1143,6 +1143,28 @@ describe('squad execution', () => {
     expect(daemon.written(planning).filter((frame) => JSON.stringify(frame).includes('"behavior":"allow"'))).toEqual([])
   })
 
+  it('keeps the team and approved plan when another team given the plan fails to start, for a retry', async () => {
+    await squads.start(taskId, false, { permissionMode: 'acceptEdits' }, squad.id, undefined, true)
+    const conversationId = leaderId()
+    daemon.emit(chats.get(conversationId).sessionId!, { type: 'control_request', request_id: 'leader-plan', request: {
+      subtype: 'can_use_tool', tool_name: 'ExitPlanMode', input: { plan: '# Hand it on' }, tool_use_id: 'plan-tool'
+    } })
+    await waitFor(() => chats.get(conversationId).chat?.turn === 'awaiting')
+    const item = chats.chatPage(conversationId).items.find((entry) => entry.kind === 'approval' && entry.requestId === 'leader-plan')!
+    const approval = { stageId: item.stageId, requestId: 'leader-plan' }
+    const target = await squads.create({ ...squad, name: 'Second team' })
+    vi.spyOn(chats, 'startForTask').mockRejectedValueOnce(new Error('leader launch failed'))
+
+    await expect(squads.start(taskId, false, { permissionMode: 'acceptEdits' }, target.id, approval)).rejects.toThrow('leader launch failed')
+    expect(service.get(taskId)).toMatchObject({ status: 'pending', squadId: target.id, agent: 'claude', plan: { ...approval, approved: true, markdown: '# Hand it on' } })
+    expect(squads.runs(taskId)).toEqual([])
+
+    await squads.start(taskId, false, { permissionMode: 'acceptEdits' }, target.id)
+    expect(squads.runs(taskId)).toHaveLength(1)
+    expect(current()).toMatchObject({ state: 'running', squad: { id: target.id } })
+    expect(service.get(taskId)).toMatchObject({ status: 'running', plan: { approved: true, markdown: '# Hand it on' } })
+  })
+
   it('starts a leader with no agent of its own without the CLI\'s memory, while it plans and while it leads, as its members start', async () => {
     // What the launch turns off of Claude Code's own memory; null where it is left on.
     const memoryOff = (index = daemon.spawns.length - 1) => {
