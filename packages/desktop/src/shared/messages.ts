@@ -10591,6 +10591,10 @@ export const MESSAGES = {
     "zh": "历史运行",
     "en": "Past runs"
   },
+  "SquadWorkPanel.wakeTimeout": {
+    "zh": "队长多次启动超时，团队已暂停。成员结果已保留，点击「继续团队」重试。",
+    "en": "The team paused after repeated leader startup timeouts. Member results are saved. Select Resume team to retry."
+  },
   "SquadWorkPanel.resumeSquad": {
     "zh": "继续团队",
     "en": "Resume team"

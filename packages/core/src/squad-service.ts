@@ -34,6 +34,7 @@ type SquadRunPolicy = {
 
 // All process ownership stays in ConversationService and daemon; this schedules durable work.
 export class SquadService {
+  private readonly wakeTimers = new Map<string, NodeJS.Timeout>()
   private readonly chains = new Map<string, Promise<unknown>>()
   private readonly starting = new Set<string>()
   private readonly pendingRuns = new Map<string, SquadRun>()
@@ -59,7 +60,20 @@ export class SquadService {
     return null
   }
   private memberAllowed(member: Squad['members'][number]): void { for (const policy of this.runPolicies) policy.memberAllowed(member) }
-  async close(): Promise<void> { this.closed = true; await Promise.allSettled([...this.chains.values()]); this.store.close() }
+  async close(): Promise<void> {
+    this.closed = true
+    for (const timer of this.wakeTimers.values()) clearTimeout(timer)
+    this.wakeTimers.clear()
+    await Promise.allSettled([...this.chains.values()])
+    this.store.close()
+  }
+  private scheduleWake(id: string, delay: number): void {
+    if (this.closed || this.wakeTimers.has(id)) return
+    this.wakeTimers.set(id, setTimeout(() => {
+      this.wakeTimers.delete(id)
+      this.tick()
+    }, delay))
+  }
   list(): Squad[] { return this.store.list() }
   // Its leader and read-only work are held to their role by their instructions, so any agent kind
   // takes a seat: the roster is checked as resolve checks it. A developer's own mode must be one its
@@ -455,7 +469,9 @@ export class SquadService {
     if (!run.openingPending) {
       return this.serially(run.id, async () => {
         const result = await this.tasks.resumeSquadLeader(taskId, this.leaderMode(run))
-        this.announce(this.store.patchRun(run.id, { state: 'running', summary: null }))
+        const { delivery } = this.store.run(run.id)
+        this.announce(this.store.patchRun(run.id, { state: 'running', summary: null,
+          delivery: delivery ? { ...delivery, wakeRetry: undefined } : null }))
         this.tick()
         return result
       })
@@ -489,6 +505,8 @@ export class SquadService {
   private async stopRun(id: string, cancel: boolean): Promise<void> {
     await this.serially(id, async () => {
       const run = this.store.run(id)
+      clearTimeout(this.wakeTimers.get(id))
+      this.wakeTimers.delete(id)
       this.announce(this.store.patchRun(id, { delivery: null, state: cancel ? 'cancelled' : 'paused', summary: null }))
       const task = this.tasks.get(run.taskId)
       const pending = this.pendingRuns.get(run.taskId)
@@ -642,6 +660,8 @@ export class SquadService {
     if (leaderBusy) return
     const undelivered = run.works.filter((work) => !squadWorkOpen(work) && !work.delivered)
     if ((run.delivery || undelivered.length) && leader) {
+      const delay = (run.delivery?.wakeRetry?.retryAt ?? 0) - Date.now()
+      if (delay > 0) return this.scheduleWake(id, delay)
       if (!this.chats.capacityAvailable(leader.agent, leader.id)) return
       const delivery = run.delivery ?? {
         id: `squad-results:${randomUUID()}`, workIds: undelivered.map((work) => work.id),
@@ -649,7 +669,21 @@ export class SquadService {
       }
       // Persist the batch before sending, so later results cannot change its deduplication ref.
       if (!run.delivery) this.store.patchRun(id, { delivery })
-      await this.tasks.resumeSquadLeader(run.taskId, this.leaderMode(run))
+      try {
+        await this.tasks.resumeSquadLeader(run.taskId, this.leaderMode(run))
+      } catch (error) {
+        if (!(error instanceof Rejection && error.reason === 'chat-start-timeout')) throw error
+        const failures = (run.delivery?.wakeRetry?.failures ?? 0) + 1
+        const backoff = [2_000, 8_000][failures - 1]
+        const retryAt = backoff === undefined ? null : Date.now() + backoff
+        console.warn('[antumi-core] squad leader wake timeout', { taskId: run.taskId, runId: id, failures, retryAt })
+        this.announce(this.store.patchRun(id, {
+          delivery: { ...delivery, wakeRetry: { failures, retryAt } },
+          state: retryAt === null ? 'paused' : 'running'
+        }))
+        if (backoff !== undefined) this.scheduleWake(id, backoff)
+        return
+      }
       await this.chats.send(leader.id, delivery.text, [], false, false, delivery.id)
       this.announce(this.store.patchRun(id, { delivery: null, works: this.store.run(id).works.map((work) => delivery.workIds.includes(work.id) ? { ...work, delivered: true } : work) }))
       return
