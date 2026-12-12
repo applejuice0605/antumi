@@ -360,6 +360,8 @@ const WIREGUARD_INSTALL_URL = 'https://www.wireguard.com/install/'
 
 // The author's own bridge is shared by invitation: its address is given over WeChat, never built in.
 const AUTHOR_WECHAT = 'Wang_hero2014'
+// What the author looks for in a friend request, in either language.
+const AUTHOR_WECHAT_NOTE = 'Antumi 中转'
 
 const BRIDGE_ERRORS = {
   'wrong-secret': 'MobileSettings.bridgeWrongSecret',
@@ -419,7 +421,7 @@ function BridgePanel({ bridge, onStatus }: { bridge: MobileBridge | null; onStat
       {!bridge && (
         <div className="mobile-relay-step">
           <p className="settings-row-label">{t('MobileSettings.bridgeAuthor')}</p>
-          <p className="settings-row-description">{t('MobileSettings.bridgeAuthorDescription', { wechat: AUTHOR_WECHAT })}</p>
+          <p className="settings-row-description">{t('MobileSettings.bridgeAuthorDescription', { wechat: AUTHOR_WECHAT, note: AUTHOR_WECHAT_NOTE })}</p>
           <div className="mobile-pairing-actions">
             <CopyButton text={AUTHOR_WECHAT} label={t('MobileSettings.bridgeCopyWechat')}>{t('MobileSettings.bridgeCopyWechat')}</CopyButton>
           </div>

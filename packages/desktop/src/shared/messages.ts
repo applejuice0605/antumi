@@ -1333,7 +1333,7 @@ export const MESSAGES = {
   "MobileSettings.relayRemoveConfirm": {"zh": "停用 WireGuard？这台电脑上的 WireGuard 密钥会删掉，手机上的 WireGuard 配置随之失效；服务器上的 WireGuard 不会动。", "en": "Turn off WireGuard? Deleting the keys on this computer also disables the phone’s tunnel. The server keeps its configuration."},
   "MobileSettings.bridge": {"zh": "自建中转", "en": "Host your own bridge"},
   "MobileSettings.bridgeAuthor": {"zh": "联系作者开通", "en": "Ask the author for an invitation"},
-  "MobileSettings.bridgeAuthorDescription": {"zh": "手机在外也能连回这台电脑。加作者微信 {wechat}（备注 Antumi 中转）免费领取邀请，再把收到的邀请整串粘贴到下方。每份邀请仅限这台电脑使用一次。", "en": "Connect to this computer from your phone while away. Add {wechat} on WeChat (mention “Antumi 中转”) for a free invitation, then paste it in full below. Each invitation can be used once for this computer."},
+  "MobileSettings.bridgeAuthorDescription": {"zh": "手机在外也能连回这台电脑。加作者微信 {wechat}（备注 {note}）免费领取邀请，再把收到的邀请整串粘贴到下方。每份邀请仅限这台电脑使用一次。", "en": "Connect to this computer from your phone while away. Add {wechat} on WeChat (mention “{note}”) for a free invitation, then paste it in full below. Each invitation can be used once for this computer."},
   "MobileSettings.bridgeCopyWechat": {"zh": "复制作者微信号", "en": "Copy the author’s WeChat ID"},
   "MobileSettings.bridgeSponsor": {"zh": "赞助维护", "en": "Support maintenance"},
   "MobileSettings.bridgeSuccess": {"zh": "中转服务连接成功", "en": "Connected to the bridge"},
