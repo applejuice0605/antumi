@@ -190,12 +190,14 @@ function ConversationMeta({ conversation, heading = 'none', origin = null }: { c
   )
 }
 
-// A task's row carries the board's icon, as the sidebar's 任务 entry has it, in the same status ring
-// as a conversation's mark; the task's own status is the pill in the meta line.
+// Only a running team task has a status of its own to show: the rest skip scanning the runs,
+// which every store change would repeat for each row.
 function useSquadStatus(task: Task) {
-  return useCore((s) => task.squadId ? squadStatusLabel(task, latestSquadRun(task.id, s.squadRuns)) : null)
+  return useCore((s) => task.squadId && task.status === 'running' ? squadStatusLabel(task, latestSquadRun(task.id, s.squadRuns)) : null)
 }
 
+// A task's row carries the board's icon, as the sidebar's 任务 entry has it, in the same status ring
+// as a conversation's mark; the task's own status is the pill in the meta line.
 function TaskMark({ task, conversation }: { task: Task; conversation: Conversation }) {
   const team = useSquadStatus(task)
   const unseen = useCore((s) => Boolean(s.unseen[conversation.id]))
