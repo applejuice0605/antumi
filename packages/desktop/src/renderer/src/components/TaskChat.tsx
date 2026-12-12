@@ -36,7 +36,10 @@ import { conversationFailureKeys, dismissPetFailures } from '../pet-dismissed-fa
 function planNote(task: Task, item: PlanItem): string | null {
   const { plan } = task
   const kept = plan && plan.stageId === item.stageId && plan.requestId === item.requestId
-  return kept ? plan.approved && task.squadId ? t('TaskChat.assignedToDevelopmentSquad') : !plan.approved ? t('TaskChat.savedExecuteAfterDependenciesFinish') : null : null
+  if (!kept) return null
+  if (!plan.approved) return t('TaskChat.savedExecuteAfterDependenciesFinish')
+  if (!task.squadId) return null
+  return task.status === 'pending' ? t('TaskChat.teamPlanReady') : t('TaskChat.assignedToDevelopmentSquad')
 }
 
 // A message to a task's chat goes through the task first unless its agent is at work: the task checks
@@ -87,7 +90,7 @@ function taskSurface(task: Task, dependencies: readonly Task[], planOnly: boolea
             if (useCore.getState().startingTasks.includes(task.id)) return
             setTaskStarting(task.id, true)
             try {
-              const started = await perform((rpc) => rpc.call('squads.start', {
+              const started = await performStart(() => task.conversationId, (rpc) => rpc.call('squads.start', {
                 id: task.id, squadId: squad.id, ...(task.launch.permissionMode ? { permissionMode: task.launch.permissionMode } : {}), allowBypass: true,
                 plan: { stageId: item.stageId, requestId: item.requestId }
               }))

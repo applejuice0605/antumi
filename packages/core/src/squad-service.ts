@@ -168,7 +168,12 @@ export class SquadService {
       written = { squadId: squad.id, agent: leader.agent, plan: current.plan, launch }
       this.tasks.assignSquad(task.id, squad.id, leader.agent)
       if (!transferred && current.plan) written.plan = this.tasks.keepSquadPlan(task.id, { ...current.plan, approved: true }).plan
-      if (transferred && plan) written.plan = this.tasks.keepSquadPlan(task.id, { ...transferred, ...plan, approved: true, createdAt: Date.now() }).plan
+      if (transferred && plan) {
+        written.plan = this.tasks.keepSquadPlan(task.id, { ...transferred, ...plan, approved: true, createdAt: Date.now() }).plan
+        // Interrupt consumed the approval. A retry by the same planning team needs this plan,
+        // while a failed handoff to another team must still restore the original assignment.
+        if (status === 'pending' && current.squadId === squad.id) previous.plan = written.plan
+      }
       const at = Date.now()
       const draft: SquadRun = { id: randomUUID(), taskId, squad, leaderConversationId: current.conversationId,
         state: 'running', permissionMode: mode, memberModes, allowBypass, summary: null, delivery: null, works: [], createdAt: at, updatedAt: at }

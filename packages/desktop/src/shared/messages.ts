@@ -11345,6 +11345,14 @@ export const MESSAGES = {
     "zh": "全部 Agent",
     "en": "All Agents"
   },
+  "TaskChat.teamPlanReady": {
+    "zh": "已确认，等待团队启动",
+    "en": "Approved, waiting for team to start"
+  },
+  "TaskActions.retryTeamStart": {
+    "zh": "重试启动团队",
+    "en": "Retry team launch"
+  },
   "TaskChat.assignedToDevelopmentSquad": {
     "zh": "已交给团队执行",
     "en": "Assigned to team"
