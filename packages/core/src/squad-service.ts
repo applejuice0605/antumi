@@ -490,6 +490,15 @@ export class SquadService {
       this.tick()
     }
   }
+  async complete(taskId: string): Promise<Task> {
+    const run = this.latest(taskId)
+    if (!run || run.state === 'review' || run.state === 'cancelled') return this.tasks.move(taskId, 'done')
+    // Stopping can yield to the caller's delivery queue. Keep the run paused until the move succeeds.
+    await this.stopRun(run.id, false)
+    const task = this.tasks.move(taskId, 'done')
+    this.announce(this.store.patchRun(run.id, { state: 'review' }))
+    return task
+  }
   async cancel(taskId: string): Promise<void> { const run = this.latest(taskId); if (run && run.state !== 'cancelled' && run.state !== 'review') await this.stopRun(run.id, true) }
   private async stopRun(id: string, cancel: boolean): Promise<void> {
     await this.serially(id, async () => {
