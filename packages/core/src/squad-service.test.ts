@@ -13,6 +13,7 @@ import { fakeChatDaemon } from './fake-chat-agent'
 import { STEER_TIMING } from './chat-host'
 import { ProjectConfigStore } from './project-config'
 import { ProjectRegistry } from './project-registry'
+import { Rejection } from './rejection'
 import { SquadService } from './squad-service'
 import { SquadStore } from './squad-store'
 import { TaskService } from './task-service'
@@ -1098,7 +1099,7 @@ describe('squad execution', () => {
     expect(squads.runs(taskId)).toEqual([])
   })
 
-  it('has the leader plan with the user first, then lead on from that same planning', async () => {
+  it.each([false, true])('continues the approved leader plan in the same conversation (retry: %s)', async (retry) => {
     const planned = await squads.start(taskId, false, { permissionMode: 'acceptEdits' }, squad.id, undefined, true)
     expect(planned).toMatchObject({ status: 'pending', squadId: squad.id, agent: 'claude', launch: { permissionMode: 'acceptEdits' } })
     expect(squads.runs(taskId)).toEqual([])
@@ -1119,7 +1120,19 @@ describe('squad execution', () => {
     await waitFor(() => chats.get(conversationId).chat?.turn === 'awaiting')
     expect(service.get(taskId).awaitingInput).toBe(true)
     const item = chats.chatPage(conversationId).items.find((entry) => entry.kind === 'approval' && entry.requestId === 'leader-plan')!
-    const started = await squads.start(taskId, false, { permissionMode: 'acceptEdits' }, squad.id, { stageId: item.stageId, requestId: 'leader-plan' })
+    const approval = { stageId: item.stageId, requestId: 'leader-plan' }
+    const start = (plan?: typeof approval) => squads.start(taskId, false, { permissionMode: 'acceptEdits' }, squad.id, plan)
+    if (retry) {
+      vi.spyOn(chats, 'startForTask').mockRejectedValueOnce(new Error('leader launch failed'))
+      await expect(start(approval)).rejects.toThrow('leader launch failed')
+      expect(service.get(taskId)).toMatchObject({
+        status: 'pending', squadId: squad.id, conversationId,
+        plan: { ...approval, approved: true, markdown: '# Build does it, Review checks it' }
+      })
+      expect(squads.runs(taskId)).toEqual([])
+    }
+    const started = await start(retry ? undefined : approval)
+    expect(squads.runs(taskId)).toHaveLength(1)
     expect(started).toMatchObject({ status: 'running', conversationId, plan: { approved: true, markdown: '# Build does it, Review checks it' } })
     expect(current()).toMatchObject({ state: 'running', leaderConversationId: conversationId, permissionMode: 'acceptEdits' })
     expect(chats.get(conversationId)).toMatchObject({ workspaceReadOnly: true, readOnlyByInstruction: true, planOnly: false, chatOptions: { permissionMode: 'acceptEdits' } })
@@ -1128,6 +1141,28 @@ describe('squad execution', () => {
     expect(leading.slice(leading.indexOf('--resume'), leading.indexOf('--resume') + 2)).toEqual(['--resume', providerSession])
     await waitFor(() => JSON.stringify(daemon.written(chats.get(conversationId).sessionId!)).includes('只负责协调'))
     expect(daemon.written(planning).filter((frame) => JSON.stringify(frame).includes('"behavior":"allow"'))).toEqual([])
+  })
+
+  it('keeps the team and approved plan when another team given the plan fails to start, for a retry', async () => {
+    await squads.start(taskId, false, { permissionMode: 'acceptEdits' }, squad.id, undefined, true)
+    const conversationId = leaderId()
+    daemon.emit(chats.get(conversationId).sessionId!, { type: 'control_request', request_id: 'leader-plan', request: {
+      subtype: 'can_use_tool', tool_name: 'ExitPlanMode', input: { plan: '# Hand it on' }, tool_use_id: 'plan-tool'
+    } })
+    await waitFor(() => chats.get(conversationId).chat?.turn === 'awaiting')
+    const item = chats.chatPage(conversationId).items.find((entry) => entry.kind === 'approval' && entry.requestId === 'leader-plan')!
+    const approval = { stageId: item.stageId, requestId: 'leader-plan' }
+    const target = await squads.create({ ...squad, name: 'Second team' })
+    vi.spyOn(chats, 'startForTask').mockRejectedValueOnce(new Error('leader launch failed'))
+
+    await expect(squads.start(taskId, false, { permissionMode: 'acceptEdits' }, target.id, approval)).rejects.toThrow('leader launch failed')
+    expect(service.get(taskId)).toMatchObject({ status: 'pending', squadId: target.id, agent: 'claude', plan: { ...approval, approved: true, markdown: '# Hand it on' } })
+    expect(squads.runs(taskId)).toEqual([])
+
+    await squads.start(taskId, false, { permissionMode: 'acceptEdits' }, target.id)
+    expect(squads.runs(taskId)).toHaveLength(1)
+    expect(current()).toMatchObject({ state: 'running', squad: { id: target.id } })
+    expect(service.get(taskId)).toMatchObject({ status: 'running', plan: { approved: true, markdown: '# Hand it on' } })
   })
 
   it('starts a leader with no agent of its own without the CLI\'s memory, while it plans and while it leads, as its members start', async () => {
@@ -1299,6 +1334,50 @@ describe('squad execution', () => {
     expect(daemon.spawns).toHaveLength(before)
     complete(sessionId)
     await waitFor(() => current().works[0]?.delivered === true)
+  })
+
+  async function timeOutWake() {
+    await start(); await dispatch(id(2)); await releaseLeader()
+    const resume = vi.spyOn(service, 'resumeSquadLeader').mockRejectedValueOnce(new Rejection('chat-start-timeout'))
+    complete(workSession(current().works[0]!))
+    await waitFor(() => current().delivery?.wakeRetry?.failures === 1)
+    return resume
+  }
+
+  it('backs off across ticks and restart, then delivers the original batch once', async () => {
+    const resume = await timeOutWake()
+    const batch = current().delivery!
+    await restartSquads()
+    await squads.reconcile()
+    expect(resume).toHaveBeenCalledTimes(1)
+    await waitFor(() => current().works[0]?.delivered === true)
+    expect(resume).toHaveBeenCalledTimes(2)
+    expect(chats.messages(leaderId()).filter((entry) => entry.eventKey === `chat:${batch.id}:user`)).toHaveLength(1)
+  })
+
+  it('pauses on the third timeout and retains the batch for manual resume', async () => {
+    const resume = await timeOutWake()
+    const batch = current().delivery!
+    await restartSquads()
+    store.patchRun(current().id, { delivery: { ...batch, wakeRetry: { failures: 2, retryAt: Date.now() - 1 } } })
+    resume.mockRejectedValueOnce(new Rejection('chat-start-timeout'))
+    await squads.reconcile()
+    expect(current()).toMatchObject({ state: 'paused', delivery: { id: batch.id, wakeRetry: { failures: 3, retryAt: null } } })
+    expect(service.get(taskId).awaitingInput).toBe(true)
+    resume.mockRejectedValueOnce(new Rejection('chat-start-timeout'))
+    await squads.control(current().id, 'resume')
+    await waitFor(() => current().delivery?.wakeRetry?.failures === 1)
+    expect(current().delivery?.id).toBe(batch.id)
+    await waitFor(() => current().works[0]?.delivered === true)
+    expect(current().delivery).toBeNull()
+  })
+
+  it('honours a user stop during backoff', async () => {
+    const resume = await timeOutWake()
+    await squads.control(current().id, 'stop')
+    await squads.reconcile()
+    expect(current()).toMatchObject({ state: 'paused', delivery: null })
+    expect(resume).toHaveBeenCalledTimes(1)
   })
 
   it('deduplicates a persisted result batch even when delivery acknowledgement was lost', async () => {

@@ -161,6 +161,7 @@ function StartupSettings() {
 
 function GeneralSettings() {
   const language = usePreferences((s) => s.language)
+  const pauseBackgroundAnimations = usePreferences((s) => s.pauseBackgroundAnimations)
   const closeBehavior = useCloseBehaviorSupported()
   const storage = useAttachmentSweepSupported()
   return (
@@ -171,6 +172,8 @@ function GeneralSettings() {
             options={[{ value: 'system', label: t('SettingsPage.system') }, { value: 'zh-CN', label: '简体中文' }, { value: 'en', label: 'English' }]} />} />
         {canManageLoginItem() && <StartupSettings />}
         {closeBehavior && <WindowTraySettings />}
+        <SettingsRow label={t('SettingsPage.pauseBackgroundAnimations')} description={t('SettingsPage.pauseBackgroundAnimationsDescription')}
+          control={(labelId) => <Toggle labelId={labelId} checked={pauseBackgroundAnimations} onChange={(next) => setPreference('pauseBackgroundAnimations', next)} />} />
       </SettingsGroup>
       {storage && <StorageSettings />}
     </>
@@ -950,6 +953,7 @@ function generalSection(loginItem: boolean, closeBehavior: boolean, storage: boo
     description: t('SettingsPage.generalDescription'),
     keywords: [
       'language', 'locale', 'English', '简体中文', '语言', t('language.interfaceLanguage'),
+      'performance', 'battery', '性能', '省电', t('SettingsPage.pauseBackgroundAnimations'), t('SettingsPage.pauseBackgroundAnimationsDescription'),
       ...(loginItem ? [
         'startup', 'launch', 'login', 'boot', 'autostart', 'auto start', '启动', '开机', '登录', '自动启动',
         t('Startup.title'), t('Startup.openAtLoginLabel')

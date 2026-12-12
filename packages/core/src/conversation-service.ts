@@ -2303,7 +2303,7 @@ export class ConversationService {
     // collecting tasks), on a server of their own beside Antumi's full one.
     const platformTools = current.channel && !locked && this.channelTools?.tools(id).length ? this.channelTools : null
     if (platformTools) userMcp = [...userMcp, { name: CHANNEL_MCP_SERVER_NAME, type: 'stdio', ...platformTools.mcp(id) }]
-    const { options } = this.chatStage(current, stage, forkAt, knowledgeBase, userMcp)
+    const { options } = this.chatStage(current, stage, forkAt, knowledgeBase, userMcp, skills)
     const { launch } = adapterOf(agent)
     const recovery = locked ? undefined : launch?.recovery
     const agentStage = this.agentStage(id, stage)
@@ -2437,7 +2437,7 @@ export class ConversationService {
           text: JSON.stringify({ event: `${agent}-lifecycle`, phase: 'process-spawned', sessionId })
         }])
       }
-      const opened = this.chatStage(current, stage, forkAt, knowledgeBase, userMcp)
+      const opened = this.chatStage(current, stage, forkAt, knowledgeBase, userMcp, skills)
       if (pending) pending.opening = opening
       try {
         await this.chats.open(opened, sessionId, 0, true)
@@ -2619,8 +2619,8 @@ export class ConversationService {
   }
 
   // forkAt: only while the stage is being opened as a fork; a stage taken back later resumes the
-  // session the fork made, which the stage then holds. knowledgeBase and userMcp: only at a start,
-  // as its process was given them; a stage taken back keeps what its process started with.
+  // session the fork made, which the stage then holds. knowledgeBase, userMcp and skills: only at
+  // a start, as its process was given them; a stage taken back keeps what its process started with.
   // memory: the note its agent's saved notes make, by default the one its process was started with.
   private roleInstructions(
     conversation: Conversation,
@@ -2677,7 +2677,7 @@ export class ConversationService {
     return Boolean(isLocked(conversation) || conversation.profile || conversation.squadRunId || this.squadLeader?.(conversation))
   }
 
-  private chatStage(conversation: Conversation, stage: ConversationStage, forkAt: string | null = null, knowledgeBase?: KnowledgeBase, userMcp: readonly AgentMcpServer[] = []): ChatStage {
+  private chatStage(conversation: Conversation, stage: ConversationStage, forkAt: string | null = null, knowledgeBase?: KnowledgeBase, userMcp: readonly AgentMcpServer[] = [], skills: { dir: string } | null = null): ChatStage {
     const chosen = this.store.chatOptions(conversation.id)
     // Locked down for an asker: the channel it answers, whose tools and prompt it runs with.
     const locked = isLocked(conversation) ? conversation.channel : null
@@ -2742,6 +2742,7 @@ export class ConversationService {
         todos: this.userTodos && !conversation.discussionId && !conversation.parentConversationId && !locked,
         ...(knowledgeBase ? { knowledgeBase } : {}),
         ...(userMcp.length ? { userMcp } : {}),
+        ...(skills ? { skills } : {}),
         ...(onProvider ? { providerModels: onProvider } : {})
       }
     }
@@ -3163,7 +3164,7 @@ export class ConversationService {
         command.unsetEnv = [...new Set([...(command.unsetEnv ?? []), ...(prepared?.unsetEnv ?? [])])]
         return await probeChatCommands(adapter.createDriver(stage.stageId, {
           cwd, extraDirs: launch.extraProjects, resume: null, ...(backend ? { backend } : {}),
-          ...(userMcp.length ? { userMcp } : {}),
+          ...(userMcp.length ? { userMcp } : {}), ...(skills ? { skills } : {}),
           ...(provider && adapter.providerModels ? { providerModels: adapter.providerModels(provider) } : {})
         }), command, cwd, undefined, agent)
       } finally {

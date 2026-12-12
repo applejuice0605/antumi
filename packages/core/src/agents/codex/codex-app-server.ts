@@ -1,3 +1,4 @@
+import path from 'node:path'
 import { stripAnsi } from '../../ansi-text'
 import type { ChatModelRequest, ModelTokens, WorkFailureReason } from '@antumi/protocol'
 import { createRequestDraft, finalizeRequestDraft, recordVisibleText, visibleOutputTokens, type RequestDraft } from '../../turn-requests'
@@ -550,6 +551,9 @@ export class CodexAppServer implements ChatDriver {
   private modelsReceived = false
   private confirmedServiceTier: string | null = null
   private configRequested = false
+  // The skills bundle's folder handed over as a root of Codex's own (ChatStageOptions.skills): once
+  // per process, which holds it in memory only. Never again on skills/changed, which it raises.
+  private skillRootsSent = false
   private skillsRequested = false
   private skills: CodexSkill[] | null = null
   private catalog: ModelEntry[] = []
@@ -659,6 +663,10 @@ export class CodexAppServer implements ChatDriver {
     }
     if (!this.initialized || this.startError) return frames
     if (!this.initializedSent) frames.push({ method: 'initialized' })
+    // Before the thread and skills/list, which Codex then answers with the bundle's skills.
+    if (this.options.skills && !this.options.lockdown && !this.skillRootsSent) {
+      frames.push({ id: 'antumi-skill-roots', method: 'skills/extraRoots/set', params: { extraRoots: [path.join(this.options.skills.dir, '.agents', 'skills')] } })
+    }
     if (!this.threadRequested) frames.push(this.openThread())
     if (!this.modelsRequested) frames.push({ id: 'antumi-models', method: 'model/list', params: {} })
     if (!this.configRequested) frames.push({ id: 'antumi-config', method: 'config/read', params: { cwd: this.options.cwd } })
@@ -1170,6 +1178,9 @@ export class CodexAppServer implements ChatDriver {
       if (list.success && !this.options.providerModels) this.catalog = this.modelEntries(list.data.data)
     } else if (method === 'config/read') {
       this.configModel = ConfigRead.safeParse(frame.result).data?.config.model ?? null
+    } else if (method === 'skills/extraRoots/set') {
+      // An older Codex goes on with its own skills only.
+      if (error) this.items.notice('warning', frame.error?.code === -32601 ? '当前 Codex 版本用不了技能库里的技能，升级 Codex 后可用' : `没能把技能库里的技能交给 Codex：${error}`, at)
     } else if (method === 'skills/list') {
       if (!error || this.skills === null) this.skills = this.skillEntries(frame.result)
     } else if (method && TURN_METHODS.has(method)) {
@@ -1770,6 +1781,7 @@ export class CodexAppServer implements ChatDriver {
       if (frame.method === 'thread/start' || frame.method === 'thread/resume' || frame.method === 'thread/fork') this.threadRequested = true
       if (frame.method === 'model/list') this.modelsRequested = true
       if (frame.method === 'config/read') this.configRequested = true
+      if (frame.method === 'skills/extraRoots/set') this.skillRootsSent = true
       if (frame.method === 'skills/list') this.skillsRequested = true
       if (frame.method === 'turn/interrupt') {
         this.interrupts++

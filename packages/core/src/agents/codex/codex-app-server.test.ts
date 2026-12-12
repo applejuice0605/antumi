@@ -1,5 +1,7 @@
 import { readFileSync } from 'node:fs'
+import path from 'node:path'
 import { describe, expect, it } from 'vitest'
+import { z } from 'zod'
 import type { ChatItem } from '@antumi/protocol'
 import type { ChatRecord, ChatStageOptions } from '../../chat-driver'
 import { parseChatRecord } from '../../chat-log'
@@ -636,6 +638,59 @@ describe('CodexAppServer commands', () => {
     expect(driver.due()).toEqual([])
     driver.apply({ dir: 'in', at, frame: { method: 'skills/changed', params: {} } })
     expect(driver.due()).toEqual([{ id: 'antumi-skills', method: 'skills/list', params: { cwds: ['/work/repo'] } }])
+  })
+
+  const BUNDLE = { dir: path.join('/antumi', 'skills', 'bundles', 'abc') }
+  const roots = { id: 'antumi-skill-roots', method: 'skills/extraRoots/set', params: { extraRoots: [path.join(BUNDLE.dir, '.agents', 'skills')] } }
+  const bundled = (options: ChatStageOptions) => {
+    const driver = new CodexAppServer('stage-1', options)
+    driver.due().forEach((frame) => driver.apply({ dir: 'out', at, frame }))
+    driver.apply({ dir: 'in', at, frame: { id: 'antumi-init', result: {} } })
+    const frames = driver.due()
+    frames.forEach((frame) => driver.apply({ dir: 'out', at, frame }))
+    driver.apply({ dir: 'in', at, frame: { id: 'antumi-thread', result: { thread: { id: 'thread-1' } } } })
+    return { driver, frames }
+  }
+
+  it('hands the skills bundle over as a skills root once, before the thread and skills/list', () => {
+    const { driver, frames } = bundled({ ...OPTIONS, skills: BUNDLE })
+    const methods = frames.map((frame) => z.looseObject({ method: z.string() }).parse(frame).method)
+    expect(frames).toContainEqual(roots)
+    expect(methods.indexOf('skills/extraRoots/set')).toBeLessThan(methods.indexOf('thread/start'))
+    expect(methods.indexOf('skills/extraRoots/set')).toBeLessThan(methods.indexOf('skills/list'))
+    driver.apply({ dir: 'in', at, frame: { id: 'antumi-skill-roots', result: {} } })
+    // Setting the root is itself a change: Codex is asked for its list again, never given the root again.
+    driver.apply({ dir: 'in', at, frame: { method: 'skills/changed', params: {} } })
+    expect(driver.due()).toEqual([{ id: 'antumi-skills', method: 'skills/list', params: { cwds: ['/work/repo'] } }])
+    const skillPath = path.join(BUNDLE.dir, '.agents', 'skills', 'notes', 'SKILL.md')
+    driver.apply({ dir: 'out', at, frame: { id: 'antumi-skills', method: 'skills/list', params: { cwds: ['/work/repo'] } } })
+    driver.apply({ dir: 'in', at, frame: driver.logged({ id: 'antumi-skills', result: { data: [{ cwd: '/work/repo', skills: [{ name: 'antumi-skills:notes', description: 'Take notes', path: skillPath, scope: 'user', enabled: true }] }] } }) })
+    expect(driver.ready()).toBe(true)
+    expect(driver.due()).toEqual([])
+    expect(ofKind(driver.items.list(), 'state')[0]?.commands).toContainEqual({ name: 'antumi-skills:notes', description: 'Take notes', argumentHint: null, kind: 'skill', inline: true })
+    expect(driver.send('/antumi-skills:notes 记一下').wire).toMatchObject({
+      params: { input: [{ type: 'text', text: '/antumi-skills:notes 记一下' }, { type: 'skill', name: 'antumi-skills:notes', path: skillPath }] }
+    })
+    // Rebuilt from its log, the stage does not give the root again either.
+    const rebuilt = new CodexAppServer('stage-1', { ...OPTIONS, skills: BUNDLE })
+    for (const frame of [{ id: 'antumi-init', method: 'initialize', params: {} }, { method: 'initialized' }, ...frames]) rebuilt.apply({ dir: 'out', at, frame })
+    rebuilt.apply({ dir: 'in', at, frame: { id: 'antumi-init', result: {} } })
+    expect(rebuilt.due()).not.toContainEqual(roots)
+  })
+
+  it('goes on with Codex\'s own skills when it cannot take the bundle', () => {
+    const { driver } = bundled({ ...OPTIONS, skills: BUNDLE })
+    driver.apply({ dir: 'in', at, frame: { id: 'antumi-skill-roots', error: { code: -32601, message: 'method not found' } } })
+    driver.apply({ dir: 'in', at, frame: { id: 'antumi-skills', result: { data: [] } } })
+    expect(driver.ready()).toBe(true)
+    expect(driver.failure()).toBeNull()
+    expect(driver.due()).toEqual([])
+    expect(ofKind(driver.items.list(), 'notice').map((notice) => notice.text)).toEqual(['当前 Codex 版本用不了技能库里的技能，升级 Codex 后可用'])
+  })
+
+  it('gives no skills root without a bundle, or locked down', () => {
+    expect(bundled(OPTIONS).frames).not.toContainEqual(expect.objectContaining({ method: 'skills/extraRoots/set' }))
+    expect(bundled({ ...OPTIONS, lockdown: true, skills: BUNDLE }).frames).not.toContainEqual(expect.objectContaining({ method: 'skills/extraRoots/set' }))
   })
 
   it('leaves a waiting plan waiting through a command', () => {

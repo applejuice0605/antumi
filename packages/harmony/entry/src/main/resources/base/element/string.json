@@ -885,6 +885,30 @@
       "value": "自动执行"
     },
     {
+      "name": "mode_doubao_ask",
+      "value": "始终询问"
+    },
+    {
+      "name": "mode_doubao_auto",
+      "value": "有风险时询问"
+    },
+    {
+      "name": "mode_doubao_bypass",
+      "value": "全部放行"
+    },
+    {
+      "name": "mode_raccoon_ask",
+      "value": "默认"
+    },
+    {
+      "name": "mode_raccoon_auto",
+      "value": "不限文件"
+    },
+    {
+      "name": "mode_raccoon_bypass",
+      "value": "完全访问"
+    },
+    {
       "name": "mode_codearts_ask",
       "value": "Build"
     },
@@ -2667,6 +2691,30 @@
     {
       "name": "mode_desc_kiro_acceptedits",
       "value": "自动批准文件修改与常规工具，受限操作仍遵循 Kiro 权限规则（Autopilot）"
+    },
+    {
+      "name": "mode_desc_doubao_ask",
+      "value": "运行工具前先询问"
+    },
+    {
+      "name": "mode_desc_doubao_auto",
+      "value": "命令和文件修改由豆包判断有风险时才询问，其他工具运行前询问"
+    },
+    {
+      "name": "mode_desc_doubao_bypass",
+      "value": "运行工具时跳过审批"
+    },
+    {
+      "name": "mode_desc_raccoon_ask",
+      "value": "在项目里工作，访问项目以外的文件或执行危险命令前先询问"
+    },
+    {
+      "name": "mode_desc_raccoon_auto",
+      "value": "可访问任何文件，执行危险命令前仍先询问"
+    },
+    {
+      "name": "mode_desc_raccoon_bypass",
+      "value": "跳过所有权限检查"
     },
     {
       "name": "what_to_do",

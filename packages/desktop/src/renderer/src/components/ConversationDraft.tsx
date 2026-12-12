@@ -28,7 +28,7 @@ import { VoiceErrorNotice, VoiceInputButton, VoicePreviewBar } from './VoiceInpu
 import { messageReferences, writeMentionedText } from '../chat-mentions'
 import { defaultStartMode, effortLabel, globalPermissionModeLabel, modeDescription, modeLabel, modeOptions, modeTone, serviceTierOptions, startModes, useAgentBackend } from './ChatOptionsBar'
 import { ChatModelPicker, ChatPicker, modelMeta } from './ChatPicker'
-import { AgentIcon, BrainIcon, CloseIcon, EnterIcon, ExternalIcon, SourceIcon, SpeedIcon } from './icons'
+import { AgentIcon, BrainIcon, CloseIcon, EnterIcon, ExternalIcon, ShieldCheckIcon, SourceIcon, SpeedIcon } from './icons'
 import { ProjectPicker } from './ProjectPicker'
 import { DraftBranchPicker, useNonGitProjects, useProjectBranches } from './DraftBranchPicker'
 import { composerDraft, EMPTY_DRAFT, saveComposerDraft } from '../composer-drafts'
@@ -615,6 +615,7 @@ export function ConversationDraft() {
                   <>
                     <ChatPicker
                       label={t('ChatHandoff.permissionMode')}
+                      buttonIcon={<ShieldCheckIcon />}
                       value={mode}
                       placeholder={t('ChatHandoff.permissionMode')}
                       options={modeOptions(agent, offeredModes)}

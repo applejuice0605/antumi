@@ -6,6 +6,8 @@ import geminiMark from '../assets/gemini-cli.svg'
 import codebuddyMark from '../assets/codebuddy.svg'
 import workbuddyMark from '../assets/workbuddy.svg'
 import codeartsMark from '../assets/codearts.svg'
+import doubaoMark from '../assets/doubao.png'
+import raccoonMark from '../assets/raccoon.png'
 
 // Line icons on a 20px grid; they take the button's text color.
 const stroked = {
@@ -20,6 +22,10 @@ const stroked = {
 
 // Solar Linear artwork by 480 Design. See public/licenses/solar-icons.txt.
 const solarStroked = { ...stroked, viewBox: '0 0 24 24', strokeWidth: 1.5 } as const
+
+export function HeartIcon() {
+  return <svg {...solarStroked}><path d="M8.96173 18.9108C6.01943 16.5913 2 14 2 9.13704C2 4.2741 7.50016 0.825403 12 5.50057C16.4998 0.825403 22 4.2741 22 9.13704C22 14 17.9806 16.5913 15.0383 18.9108C14 19.7293 13 20.4999 12 20.4999C11 20.4999 10 19.7293 8.96173 18.9108Z" /></svg>
+}
 
 export function HelpIcon() {
   return (
@@ -326,7 +332,25 @@ function KiroMark() {
   )
 }
 
-const AGENT_MARKS = { claude: ClaudeMark, codex: CodexMark, cursor: CursorMark, opencode: OpenCodeMark, pi: PiMark, dsh: DeepSeekMark, antigravity: AntigravityMark, zcode: ZCodeMark, kimi: KimiMark, gemini: GeminiMark, codebuddy: CodeBuddyMark, codearts: CodeArtsMark, trae: TraeMark, omp: OmpMark, hermes: HermesMark, workbuddy: WorkBuddyMark, mcode: MiniMaxMark, qoder: QoderMark, qodercn: QoderMark, kiro: KiroMark } satisfies Record<AgentKind, () => ReactElement>
+// Doubao's app icon (doubao.com), downscaled to 64px; a picture rather than a mark, as WorkBuddy's is.
+function DoubaoMark() {
+  return (
+    <svg className="agent-mark" viewBox="0 0 24 24" aria-hidden="true">
+      <image href={doubaoMark} width="24" height="24" />
+    </svg>
+  )
+}
+
+// SenseTime Raccoon's app icon (xiaohuanxiong.com), downscaled to 64px, as Doubao's is.
+function RaccoonMark() {
+  return (
+    <svg className="agent-mark" viewBox="0 0 24 24" aria-hidden="true">
+      <image href={raccoonMark} width="24" height="24" />
+    </svg>
+  )
+}
+
+const AGENT_MARKS = { claude: ClaudeMark, codex: CodexMark, cursor: CursorMark, opencode: OpenCodeMark, pi: PiMark, dsh: DeepSeekMark, antigravity: AntigravityMark, zcode: ZCodeMark, kimi: KimiMark, gemini: GeminiMark, codebuddy: CodeBuddyMark, codearts: CodeArtsMark, trae: TraeMark, omp: OmpMark, hermes: HermesMark, workbuddy: WorkBuddyMark, mcode: MiniMaxMark, qoder: QoderMark, qodercn: QoderMark, kiro: KiroMark, doubao: DoubaoMark, raccoon: RaccoonMark } satisfies Record<AgentKind, () => ReactElement>
 
 export function AgentIcon({ agent }: { agent: AgentKind | null }) {
   if (agent === null) return <NoAgentMark />
@@ -1400,6 +1424,15 @@ export function RulesIcon() {
     <svg {...stroked}>
       <path d="M10 2.7 4.2 5v4.6c0 3.7 2.4 6.5 5.8 7.7 3.4-1.2 5.8-4 5.8-7.7V5L10 2.7Z" />
       <path d="m7.5 10.1 1.7 1.7 3.5-3.6" />
+    </svg>
+  )
+}
+
+export function ShieldCheckIcon() {
+  return (
+    <svg {...solarStroked}>
+      <path d="M21 11.9914c0-.568 0-1.0918 0-1.5747 0-3.19763 0-4.79642-.3775-5.33429-.3775-.53787-1.8808-1.05245-4.8874-2.08162l-.5728-.19607C13.595 2.26824 12.8114 2 12 2s-1.595.26824-3.16228.80472l-.57281.19607C5.25832 4.02996 3.75503 4.54454 3.37752 5.08241 3 5.62028 3 7.21907 3 10.4167v1.5747c0 5.638 4.23896 8.3741 6.89856 9.5359C10.62 21.8424 10.9807 22 12 22s1.38-.1576 2.1014-.4727C16.761 20.3655 21 17.6294 21 11.9914Z" />
+      <path d="m9.5 12.4 1.4286 1.6L14.5 10" />
     </svg>
   )
 }
