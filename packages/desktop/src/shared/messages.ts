@@ -15976,7 +15976,7 @@ export const MESSAGES = {
   "StaleDaemon.replaceNow": {"zh": "立即替换", "en": "Replace now"},
   "StaleDaemon.confirmStop": {"zh": "将停止这些会话并换成当前这份后台：\n{list}", "en": "These sessions will stop so the current backend can take over:\n{list}"},
   "StaleDaemon.confirmAction": {"zh": "停止并替换", "en": "Stop and replace"},
-  "StaleDaemon.unknownBundle": {"zh": "另一份 Antumi", "en": "another Antumi copy"},
+  "StaleDaemon.replaceFailed": {"zh": "没能换成当前这份后台。请稍后再试，或退出 Antumi 后再打开。", "en": "The current backend could not take over. Try again in a moment, or quit Antumi and open it again."},
   "BackendLocation.problemWslUnavailable": {"zh": "这台电脑没有装 WSL。", "en": "WSL is not installed on this computer."},
   "BackendLocation.problemWslUnavailableFix": {"zh": "在管理员 PowerShell 里运行下面的命令，重启电脑后再回来选发行版。", "en": "Run this in an administrator PowerShell, restart the computer, then come back to choose a distro."},
   "BackendLocation.problemWslUnknown": {"zh": "wsl.exe 没有回答，不知道「{distro}」的情况。", "en": "wsl.exe did not answer, so nothing is known about {distro}."},
