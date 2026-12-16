@@ -144,3 +144,19 @@ it('notifies onCoreReady when core is already running, recovered after dead PID,
     expect(onCoreReady).toHaveBeenLastCalledWith(recovered)
   })
 })
+
+it('does not start a second core beside the one it launched when checking for a leftover backend', async () => {
+  const { ensureBackend, replaceOldDaemon } = await import('./backend')
+  vi.mocked(spawn).mockImplementation(() => new ChildProcess())
+  vi.mocked(backendToStart).mockResolvedValue(['daemon', 'core'])
+  vi.mocked(daemonToStart).mockResolvedValue(false)
+  vi.mocked(runningCore).mockResolvedValue({ pid: 42, port: 12345, token: 'test', protocolVersion: 1 })
+  await withResourcesPath(async () => {
+    await ensureBackend()
+    await replaceOldDaemon()
+    expect(vi.mocked(backendToStart)).toHaveBeenCalledTimes(1)
+    expect(vi.mocked(spawn).mock.calls.map(([, args]) => args?.[0])).toEqual([
+      expect.stringMatching(/daemon\.mjs$/), expect.stringMatching(/core\.mjs$/)
+    ])
+  })
+})

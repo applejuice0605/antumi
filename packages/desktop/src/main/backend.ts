@@ -62,7 +62,7 @@ export function replaceStaleDaemon(confirmed?: readonly string[]): Promise<Backe
   return serialized(async () => {
     const stop = await stopStaleDaemonAt(app.getVersion(), undefined, localRule(), confirmed)
     if (!stop.stopped) return stop
-    const names = await backendToStart(app.getVersion(), undefined, localRule())
+    const names = await backendNamesToStart()
     if (names.length) await launch(names)
     return stop
   })
@@ -220,7 +220,14 @@ export async function restoreCore(onCoreReady?: (endpoint: CoreEndpoint) => void
 export function replaceOldDaemon(): Promise<void> {
   if (!app.isPackaged) return Promise.resolve()
   return serialized(async () => {
-    const names = await backendToStart(app.getVersion(), undefined, localRule())
+    const names = await backendNamesToStart()
     if (names.length) await launch(names)
   })
+}
+
+// A core this app started is this build, and may not have written core.json yet: finding none
+// would start a second one beside it.
+async function backendNamesToStart(): Promise<('daemon' | 'core')[]> {
+  if (launchedCore) return (await daemonToStart(app.getVersion(), undefined, localRule())) ? ['daemon'] : []
+  return backendToStart(app.getVersion(), undefined, localRule())
 }
