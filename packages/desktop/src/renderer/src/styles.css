@@ -4351,14 +4351,11 @@ div.inspector-empty > p { margin: 0 0 8px; }
   height: 14px;
 }
 
-/* Bare in the status bar, like the agents' marks beside it. */
 .usage-agent .provider-mark {
   width: 14px;
   height: 14px;
-  background: none;
   font-size: 9px;
 }
-.usage-agent .provider-logo { width: 100%; height: 100%; }
 
 [data-level='normal'] { --level-color: var(--text-muted); }
 [data-level='warning'] { --level-color: var(--warning); }
@@ -5862,17 +5859,16 @@ div.inspector-empty > p { margin: 0 0 8px; }
 .provider-presets { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 8px; }
 .provider-preset { display: flex; flex-direction: column; min-width: 0; gap: 4px; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--bg); color: var(--text); text-align: left; cursor: pointer; }
 /* A vendor's mark in its own colour, the one colour a preset card carries. */
-/* A vendor's logo in its own colours on the neutral tile the chat platforms' logos use. */
-.provider-mark { flex-shrink: 0; display: grid; place-items: center; width: 20px; height: 20px; border-radius: var(--radius-xs); background: var(--fill-2); color: var(--text); font-size: 11px; font-weight: 600; line-height: 1; }
-.provider-logo { display: block; width: 70%; height: 70%; }
-.provider-mark[data-vendor='local'] { background: var(--surface-muted); border: 1px solid var(--border-2); }
-.provider-mark[data-vendor='custom'] { background: transparent; color: var(--text-muted); border: 1px dashed var(--border-2); font-size: 12px; font-weight: 400; }
+/* A logo stands on its own, with no tile behind it, wherever it shows. */
+.provider-mark { flex-shrink: 0; display: grid; place-items: center; width: 20px; height: 20px; color: var(--text); font-size: 11px; font-weight: 600; line-height: 1; }
+.provider-logo { display: block; width: 100%; height: 100%; }
+.provider-mark[data-vendor='custom'] { color: var(--text-muted); font-size: 14px; font-weight: 400; }
 .provider-preset:hover { border-color: var(--border-2); }
 .provider-preset[aria-checked='true'] { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
 .provider-preset-name { display: flex; align-items: center; gap: 6px; font-weight: 500; }
 /* One line: the form under the cards shows the whole address once a card is picked. */
 .provider-preset-host { overflow: hidden; color: var(--text-muted); font-size: 12px; white-space: nowrap; text-overflow: ellipsis; }
-.provider-badge { flex-shrink: 0; margin-left: 6px; padding: 0 6px; border: 1px solid var(--border); border-radius: 999px; color: var(--text-muted); font-size: 11px; font-weight: 400; }
+.provider-badge { flex-shrink: 0; margin-left: 6px; padding: 0 6px; border: 1px solid var(--border-2); border-radius: 999px; color: var(--text-muted); font-size: 11px; font-weight: 400; line-height: 16px; white-space: nowrap; }
 .provider-badge[data-verified='true'] { border-color: var(--status-done); color: var(--status-done); }
 .provider-model-pickers { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
 .provider-endpoints { margin: 0; padding: 0; list-style: none; font-size: 12px; line-height: 1.8; overflow-wrap: anywhere; }
@@ -5880,11 +5876,11 @@ div.inspector-empty > p { margin: 0 0 8px; }
 .provider-check { overflow-wrap: anywhere; }
 .provider-settings-form .warning { color: var(--warning); }
 .provider-models-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
-.provider-model-table { display: flex; flex-direction: column; gap: 6px; }
-.provider-model-row { display: grid; grid-template-columns: minmax(140px, 1.4fr) minmax(90px, 1fr) 84px 84px minmax(90px, 1fr) 24px; align-items: center; gap: 8px; }
-.provider-model-table[data-images='true'] .provider-model-row { grid-template-columns: minmax(140px, 1.4fr) minmax(90px, 1fr) 84px 84px minmax(90px, 1fr) 56px 24px; }
-.provider-model-row-head { color: var(--text-muted); font-size: 12px; }
-.provider-model-row > .input { min-width: 0; padding-inline: 8px; }
+.provider-model-table { display: flex; flex-direction: column; gap: 4px; }
+.provider-model-row { display: grid; grid-template-columns: minmax(160px, 2fr) minmax(80px, 1fr) 72px 72px minmax(72px, 0.8fr) 24px; align-items: center; gap: 8px; }
+.provider-model-table[data-images='true'] .provider-model-row { grid-template-columns: minmax(160px, 2fr) minmax(80px, 1fr) 72px 72px minmax(72px, 0.8fr) 56px 24px; }
+.provider-model-row-head { padding-left: 9px; color: var(--text-muted); font-size: 12px; }
+.provider-model-row > .input { min-width: 0; height: 28px; padding: 0 8px; border-radius: var(--radius-sm); font-size: 12px; }
 .provider-model-row > .input[aria-invalid='true'] { border-color: var(--warning); }
 .provider-model-images { display: flex; justify-content: center; }
 .provider-model-remove { width: 24px; height: 24px; color: var(--text-muted); }
@@ -10070,10 +10066,8 @@ div.inspector-empty > p { margin: 0 0 8px; }
   width: 2em;
   height: 2em;
   border-radius: var(--radius-sm);
-  background: var(--accent-bg);
-  color: var(--accent);
 }
-.chat-turn-head-icon svg, .chat-turn-head-icon .agent-avatar { width: 1.17em; height: 1.17em; }
+.chat-turn-head-icon svg, .chat-turn-head-icon .agent-avatar { width: 1.4em; height: 1.4em; }
 /* While its turn runs, a ring of light turns around the agent's icon; waiting on the user, it
    holds still in the request's colour. */
 @property --chat-halo { syntax: '<angle>'; inherits: false; initial-value: 0deg; }
@@ -10734,7 +10728,6 @@ details[open] > summary.agent-group-head::before { transform: rotate(90deg); }
 summary.agent-group-head:hover .agent-group-title { color: var(--text); }
 summary.agent-group-head:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: var(--radius-xs); }
 .agent-row-version { color: var(--text-muted); font-size: 12px; }
-.agent-row[data-off] .agent-row-head .settings-row-label { color: var(--text-muted); }
 /* Settings › 关于: Git's status, and how to install it when it is missing. */
 .git-status { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
 .git-status .environment-fix { margin: 0; }
@@ -10751,8 +10744,6 @@ summary.agent-group-head:focus-visible { outline: 2px solid var(--focus); outlin
 .agent-list-note { margin: 4px 0 0; }
 .agent-row { justify-content: flex-start; }
 .agent-row > .settings-row-control { display: flex; align-items: center; gap: 8px; }
-.agent-row:has(.agent-cli-maintenance) { align-items: flex-start; }
-.agent-row:has(.agent-cli-maintenance) .settings-row-control { padding-top: 4px; }
 .agent-cli-maintenance { margin-top: 4px; }
 .agent-cli-summary { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
 .agent-cli-details { margin-top: 4px; color: var(--text-muted); font-size: 12px; }
@@ -10768,12 +10759,8 @@ summary.agent-group-head:focus-visible { outline: 2px solid var(--focus); outlin
   place-items: center;
   width: 32px;
   height: 32px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  background: var(--surface);
 }
-.agent-row-icon svg { width: 18px; height: 18px; }
-.agent-row[data-off] .agent-row-icon { opacity: 0.5; }
+.agent-row-icon > :is(svg, img) { width: 20px; height: 20px; }
 .agent-row-head { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
 .agent-row-pill {
   padding: 0 6px;
@@ -10784,12 +10771,83 @@ summary.agent-group-head:focus-visible { outline: 2px solid var(--focus); outlin
   line-height: 16px;
 }
 .agent-row-where { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.agent-group-note { color: var(--warning-text); font-size: 12px; }
+/* An installed agent: one line that says its state and offers its one action; the rest folds below. */
+.agent-item + .agent-item { border-top: 1px solid var(--border); }
+.agent-item-main {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 0 -8px;
+  padding: 10px 8px;
+  border-radius: var(--radius);
+  cursor: pointer;
+  transition: background 0.12s;
+}
+.agent-item-main:hover { background: var(--fill); }
+.agent-item-main .agent-row-icon { width: 28px; height: 28px; }
+.agent-item[data-off] .agent-row-icon { opacity: 0.5; }
+.agent-item[data-off] .agent-row-head .settings-row-label { color: var(--text-muted); }
+.agent-item-text { flex: 1; min-width: 0; }
+.agent-item-text .agent-row-head { flex-wrap: nowrap; }
+.agent-item-text .agent-row-version { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.agent-item-actions { display: flex; flex-shrink: 0; align-items: center; gap: 12px; }
+.agent-item-disclosure { display: grid; place-items: center; width: 28px; height: 28px; margin-left: -4px; }
+.agent-item-disclosure svg { width: 16px; height: 16px; transition: transform 0.15s; }
+.agent-item[data-open] .agent-item-disclosure svg { transform: rotate(180deg); }
+.agent-item-disclosure:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+.agent-item-run { display: grid; place-items: center; width: 28px; height: 28px; color: var(--text-muted); }
+.agent-item-run svg { width: 16px; height: 16px; }
+.agent-item-run:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+.agent-run-dialog .agent-install-actions { flex-wrap: wrap; }
+.agent-item-body { display: grid; gap: 4px; padding: 0 0 14px 40px; }
+.agent-item-body[hidden] { display: none; }
+.agent-item-body > * { margin-top: 0; }
+.agent-item-body > .agent-install-actions, .agent-item-body > .environment-fix { margin-top: 4px; }
+.agent-item-body .agent-install-actions:first-child { margin-top: 0; }
+.agent-item-body .environment-fix { flex-wrap: wrap; gap: 8px; }
+.agent-item-body .environment-fix code { overflow-wrap: anywhere; }
+.agent-status { display: flex; align-items: center; gap: 6px; margin-top: 2px; color: var(--text-muted); font-size: 12px; line-height: 16px; }
+.agent-status-dot { flex-shrink: 0; width: 7px; height: 7px; border-radius: 50%; background: var(--text-3); }
+.agent-status[data-level='ok'] .agent-status-dot { background: var(--status-done); }
+.agent-status[data-level='warning'] { color: var(--warning-text); }
+.agent-status[data-level='warning'] .agent-status-dot { background: var(--warning); }
+.agent-status[data-level='danger'] { color: var(--danger); }
+.agent-status[data-level='danger'] .agent-status-dot { background: var(--danger); }
+.agent-status[data-level='progress'] .agent-status-dot { background: var(--status-running); animation: pulse 1.4s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) {
+  .agent-status[data-level='progress'] .agent-status-dot { animation: none; }
+  .agent-item-main, .agent-item-disclosure svg { transition: none; }
+}
+/* Agents to install: small cards, as many across as the width holds. */
+.agent-install-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 8px; margin-top: 8px; padding-bottom: 6px; }
+.agent-install-card { display: flex; flex-direction: column; gap: 8px; min-width: 0; padding: 12px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); }
+.agent-install-card-head { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.agent-install-card-head .agent-row-icon { width: 28px; height: 28px; }
+.agent-install-card-head .settings-row-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.agent-install-card-head .agent-row-pill { margin-left: auto; white-space: nowrap; }
+.agent-install-card-description {
+  display: -webkit-box;
+  margin: 0;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.agent-install-card:has(> details[open]) .agent-install-card-description { display: block; }
+.agent-install-card-description code, .agent-item-body .settings-row-description code { padding: 0 4px; border-radius: var(--radius-xs); background: var(--fill); font-family: var(--mono); font-size: 11px; color: var(--text); }
+.agent-install-card .agent-install-actions { margin-top: auto; }
+.agent-install-card .environment-fix { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 6px; margin: auto 0 0; }
+.agent-install-card .environment-fix > span { grid-column: 1 / -1; }
+.agent-install-card .environment-fix code { overflow-wrap: anywhere; }
+/* An instruction in words reads as text beside its label, not as a block of code. */
+.agent-install-card .environment-fix[data-prose] { grid-template-columns: auto minmax(0, 1fr) auto; align-items: baseline; }
+.agent-install-card .environment-fix[data-prose] > span { grid-column: auto; }
+.environment-fix[data-prose] code { padding: 0; background: none; font-family: inherit; line-height: 1.5; }
+.agent-install-card .agent-cli-details { margin-top: 0; }
 .switch:has(input:disabled) { cursor: not-allowed; opacity: 0.5; }
 .environment-fix { display: flex; align-items: center; gap: 6px; margin: 6px 0 0; font-size: 12px; color: var(--text-muted); }
 .environment-fix code { padding: 1px 6px; border-radius: 4px; background: var(--fill); font-family: var(--mono); color: var(--text); }
 .agent-install-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
-.agent-row .environment-fix { flex-wrap: wrap; gap: 8px; }
-.agent-row .environment-fix code { overflow-wrap: anywhere; }
 .environment-search-path { margin-top: 12px; font-size: 12px; color: var(--text-muted); }
 .environment-search-path summary { cursor: pointer; }
 .environment-search-path ul { margin: 6px 0 0; padding-left: 18px; font-size: 11px; line-height: 1.7; }
@@ -10826,8 +10884,8 @@ summary.agent-group-head:focus-visible { outline: 2px solid var(--focus); outlin
 .overview-row[role='button'] { cursor: pointer; }
 .overview-row:hover { background: color-mix(in srgb, var(--fill) 50%, transparent); }
 .overview-row[role='button']:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
-.overview-avatar { display: grid; place-items: center; width: 28px; height: 28px; border-radius: var(--radius-sm); background: var(--fill); color: var(--text-muted); }
-.overview-avatar svg { width: 16px; height: 16px; }
+.overview-avatar { display: grid; place-items: center; width: 28px; height: 28px; color: var(--text-muted); }
+.overview-avatar svg { width: 20px; height: 20px; }
 .overview-avatar-stack { display: inline-flex; }
 .overview-avatar-stack > svg { width: 13px; height: 13px; border-radius: 50%; background: var(--fill); box-shadow: 0 0 0 1.5px var(--fill); }
 .overview-avatar-stack > svg + svg { margin-left: -5px; }
@@ -11874,9 +11932,8 @@ button.island-compact:focus-visible { outline: 2px solid var(--focus); outline-o
 /* A member's post on the left, its face beside the bubble; the user's on the right. */
 .discussion-msg { display: flex; align-items: flex-start; gap: 10px; min-width: 0; }
 .discussion-msg[data-mine] { flex-direction: row-reverse; }
-.discussion-face { position: relative; flex-shrink: 0; display: grid; place-items: center; width: 36px; height: 36px; border: 1px solid var(--border-2); border-radius: var(--radius); background: var(--surface); }
-.discussion-face .agent-mark { width: 20px; height: 20px; }
-.discussion-face:has(> .agent-avatar) { border-color: transparent; background: none; }
+.discussion-face { position: relative; flex-shrink: 0; display: grid; place-items: center; width: 36px; height: 36px; border: 1px solid transparent; border-radius: var(--radius); }
+.discussion-face .agent-mark { width: 24px; height: 24px; }
 .discussion-face .agent-avatar { width: 100%; height: 100%; }
 .discussion-face-letter { position: absolute; right: -4px; bottom: -4px; display: grid; place-items: center; min-width: 16px; height: 16px; padding: 0 3px; border-radius: 8px; background: var(--text); color: var(--palette-surface); font-size: 10px; font-weight: 700; }
 .discussion-face-me { border-color: var(--accent); background: var(--accent); color: var(--accent-text); font-size: 13px; font-weight: 600; }
