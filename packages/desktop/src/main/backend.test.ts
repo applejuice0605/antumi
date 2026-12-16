@@ -4,7 +4,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 
 vi.mock('node:child_process', async (original) => ({ ...await original<typeof import('node:child_process')>(), spawn: vi.fn() }))
 vi.mock('node:fs', () => ({ mkdirSync: vi.fn(), openSync: () => 1 }))
-vi.mock('electron', () => ({ app: { isPackaged: true, getVersion: () => '0.23.0' } }))
+vi.mock('electron', () => ({ app: { isPackaged: true, getVersion: () => '0.23.0', getPath: () => process.execPath } }))
 vi.mock('@antumi/protocol/node', () => ({
   antumiPaths: () => ({ home: 'fixture' }),
   backendToStart: vi.fn(),

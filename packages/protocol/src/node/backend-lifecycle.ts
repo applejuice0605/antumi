@@ -1,4 +1,6 @@
+import { realpath, stat } from 'node:fs/promises'
 import net from 'node:net'
+import { resolve } from 'node:path'
 import { z } from 'zod'
 import type { AgentKind } from '../agent'
 import type { CoreEndpoint } from '../rpc'
@@ -10,12 +12,39 @@ import { compareVersions } from '../version-order'
 // How an app treats a backend of another build. One app per home (this machine, a WSL distro)
 // replaces any. A server several computers reach keeps one newer than the asking app: replacing
 // it would have two apps of different versions take turns at it (docs/REMOTE.md 版本).
-export type ReplaceRule = { keepNewer?: boolean }
+// executable: the binary this app starts its daemon with. A leftover process from a renamed or
+// overlaid copy can keep the same version string; the vnode path and inode are what macOS uses.
+export type ReplaceRule = { keepNewer?: boolean; executable?: string }
 
 // Whether the app of `version` replaces what runs at `running`.
 function replaces(running: string | undefined, version: string, rule: ReplaceRule): boolean {
   if (running === version) return false
   return !rule.keepNewer || running === undefined || compareVersions(running, version) < 0
+}
+
+async function sameExecutable(reported: string, expected: string): Promise<boolean> {
+  const left = await realpath(reported).catch(() => resolve(reported))
+  const right = await realpath(expected).catch(() => resolve(expected))
+  return process.platform === 'win32' ? left.toLowerCase() === right.toLowerCase() : left === right
+}
+
+// A daemon of this version still has to be this build: same executable and inode, or no identity check.
+async function staleDaemon(info: Record<string, unknown>, version: string, rule: ReplaceRule): Promise<boolean> {
+  const running = typeof info.version === 'string' ? info.version : undefined
+  if (rule.keepNewer && running !== undefined && compareVersions(running, version) > 0) return false
+  if (replaces(running, version, rule)) return true
+  if (!rule.executable) return false
+  const reported = typeof info.executable === 'string' ? info.executable : ''
+  // An older daemon cannot name its binary. After a same-version overlay that leftover is exactly
+  // the process macOS still attributes privacy prompts to.
+  if (!reported) return true
+  if (!(await sameExecutable(reported, rule.executable))) return true
+  const reportedInode = typeof info.inode === 'string' ? info.inode : ''
+  // Same path is not the same file after an in-place overlay: the leftover process keeps the old
+  // inode. A daemon that names its binary but not the inode is treated as leftover too.
+  if (!reportedInode) return true
+  const expectedInode = await stat(rule.executable).then((entry) => String(entry.ino), () => '')
+  return expectedInode !== '' && reportedInode !== expectedInode
 }
 
 // The rules for replacing a running daemon and core with an app's own, on plain Node: the desktop
@@ -168,7 +197,7 @@ function daemonReachable(home?: string): Promise<boolean> {
 let reportedBusy: unknown = null
 export async function retireOldDaemon(version: string, home?: string, rule: ReplaceRule = {}): Promise<boolean> {
   const info = await daemonCall('info', home, {})
-  if (!info || !replaces(typeof info.version === 'string' ? info.version : undefined, version, rule)) return false
+  if (!info || !(await staleDaemon(info, version, rule))) return false
   const answer = await daemonCall('retire', home, {})
   if (answer?.retired !== true) {
     // Asked every few minutes: say so once per daemon, not each time.
@@ -176,10 +205,59 @@ export async function retireOldDaemon(version: string, home?: string, rule: Repl
     reportedBusy = info.pid
     return false
   }
-  console.log(`[antumi] daemon ${String(info.version)} is older than this app (${version}); replacing it`)
+  console.log(`[antumi] daemon ${String(info.version)} is not this build (${version}); replacing it`)
   const until = Date.now() + 10_000
   while (Date.now() < until && (await daemonReachable(home))) await sleep(200)
   return true
+}
+
+export type DaemonBuildState = {
+  stale: boolean
+  version: string | null
+  pid: number | null
+  executable: string | null
+  bundle: string | null
+  busy: boolean
+  blockers: InstallBlocker[]
+}
+
+// What the window shows of a leftover daemon: still this version string, running from another bundle.
+export async function daemonBuildState(version: string, home?: string, rule: ReplaceRule = {}): Promise<DaemonBuildState> {
+  const empty: DaemonBuildState = { stale: false, version: null, pid: null, executable: null, bundle: null, busy: false, blockers: [] }
+  if ((await daemonPresence(home)) !== 'there') return empty
+  const info = await daemonCall('info', home, {})
+  if (!info) return empty
+  const stale = await staleDaemon(info, version, rule)
+  const listed = stale ? daemonSchemas.list.result.safeParse(await daemonCall('list', home, {})).data : undefined
+  const live = listed?.sessions.filter((session) => !session.exited) ?? []
+  return {
+    stale,
+    version: typeof info.version === 'string' ? info.version : null,
+    pid: typeof info.pid === 'number' ? info.pid : null,
+    executable: typeof info.executable === 'string' ? info.executable : null,
+    bundle: typeof info.bundle === 'string' ? info.bundle : null,
+    busy: live.length > 0,
+    blockers: live.map((session) => ({ sessionId: session.sessionId, ...(session.agent ? { agent: session.agent } : {}) }))
+  }
+}
+
+// Stops a leftover daemon of this version that is not this build, without touching core: sessions
+// live in the daemon, and a same-version core can take the new one up again. An automatic check
+// only asks an idle daemon to leave; a confirmed list is the same stop as an update.
+export async function stopStaleDaemon(version: string, home?: string, rule: ReplaceRule = {}, confirmed?: readonly string[]): Promise<BackendStop> {
+  const presence = await daemonPresence(home)
+  if (presence === 'unknown') return { stopped: false, blockers: null, process: 'daemon' }
+  if (presence === 'gone') return { stopped: true }
+  const info = await daemonCall('info', home, {})
+  if (!info || !(await staleDaemon(info, version, rule))) return { stopped: true }
+  let answer = await retireForInstall(home)
+  if (answer && !answer.retired && confirmed?.length) answer = await stopConfirmedSessions(home, confirmed, answer)
+  if (!answer) return { stopped: false, blockers: null, process: 'daemon' }
+  if (!answer.retired) return { stopped: false, blockers: answer.blockers ?? [] }
+  const pid = typeof info.pid === 'number' ? info.pid : null
+  const gone = pid === null ? await daemonGone(home) : await exited(pid)
+  if (!gone) return { stopped: false, blockers: null, process: 'daemon' }
+  return { stopped: true }
 }
 
 // Asks an older core to leave, and waits for it to: it closes its server and removes its endpoint

@@ -1,13 +1,7 @@
 import { PROCESS_OWNER_ENV, type AgentKind } from '@antumi/protocol'
 import { randomUUID } from 'node:crypto'
-import type {
-  DaemonEvent,
-  DaemonMethod,
-  DaemonParsedParams,
-  DaemonResult,
-  SessionInfo,
-  SessionIo
-} from '@antumi/protocol/node'
+import { basename, dirname } from 'node:path'
+import { processImage, type DaemonEvent, type DaemonMethod, type DaemonParsedParams, type DaemonResult, type SessionInfo, type SessionIo } from '@antumi/protocol/node'
 import { OutputBuffer } from './output-buffer'
 import { startPipe } from './pipe-session'
 import { startPty } from './pty-session'
@@ -15,6 +9,21 @@ import type { AwakeBackendStatus } from './awake-service'
 import { SessionPorts } from './session-ports'
 import { readProcessTable, type ProcessIdentity } from './listening-processes'
 import { runsUnder } from './process-lineage'
+
+// The .app this process runs from on macOS; Windows and Linux daemons are the Node binary itself.
+function bundleOf(executable: string): string | null {
+  const macos = dirname(executable)
+  const contents = dirname(macos)
+  const bundle = dirname(contents)
+  return basename(macos) === 'MacOS' && basename(contents) === 'Contents' && bundle.endsWith('.app') ? bundle : null
+}
+
+// Cached: the loaded image does not change for the life of the process, and info is asked often.
+let reportedImage: ReturnType<typeof processImage> | undefined
+function imageOfThisProcess() {
+  reportedImage ??= processImage()
+  return reportedImage
+}
 
 // Enough for a reattaching UI to repaint recent output; not a full history.
 const PTY_SCROLLBACK_CHARS = 512 * 1024
@@ -237,7 +246,18 @@ export function createSessionHost(emit: (event: DaemonEvent) => void, awake: Awa
     info() {
       // clean-pipe: spawnPipeClean, which an agent answering on a chat platform is started with.
       // unset-env: removes Launch.unsetEnv keys before spawning an agent or login terminal.
-      return { version: lifecycle.version, pid: process.pid, features: ['agent-cli-maintenance', 'clean-pipe', 'unset-env'] }
+      // executable/bundle/inode: the app compares these with its own, so a leftover process from a
+      // renamed copy is replaced even when the version string did not change.
+      const { executable, inode } = imageOfThisProcess()
+      const bundle = bundleOf(executable)
+      return {
+        version: lifecycle.version,
+        pid: process.pid,
+        features: ['agent-cli-maintenance', 'clean-pipe', 'unset-env', 'daemon-identity'],
+        executable,
+        ...(bundle ? { bundle } : {}),
+        ...(inode ? { inode } : {})
+      }
     },
     retire() {
       if (retiring) return { retired: true, live: 0, blockers: [] }
