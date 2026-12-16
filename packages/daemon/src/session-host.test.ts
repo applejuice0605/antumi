@@ -379,8 +379,8 @@ describe('retiring for an update', () => {
   it('says what it is, refuses while anything runs, and leaves once nothing does', async () => {
     const leave = vi.fn()
     const { host, until, stdout, exited } = pipeHost({ version: '9.9.9', leave })
-    const info = host.handlers.info({})
-    expect(info).toMatchObject({ version: '9.9.9', pid: process.pid, features: ['agent-cli-maintenance', 'clean-pipe', 'unset-env', 'daemon-identity'] })
+    const info = await host.handlers.info({})
+    expect(info).toMatchObject({ version: '9.9.9', pid: process.pid, features: ['agent-cli-maintenance', 'clean-pipe', 'unset-env'] })
     expect(typeof info.executable).toBe('string')
     expect(info.executable?.length).toBeGreaterThan(0)
     expect(typeof info.inode).toBe('string')

@@ -34,10 +34,15 @@ const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 
 export type { BackendStop, DaemonBuildState, InstallBlocker }
 
-// Local daemons are this app's own binary. WSL and SSH compare versions only: their Node is not
-// this Mac's Antumi.app, so the identity check stays off there.
+// Local daemons are this app's own binary, and only on a packaged macOS app: Linux AppImage mounts
+// a new /tmp/.mount_XXXX each launch, so last time's daemon would never match. WSL and SSH compare
+// versions only: their Node is not this Mac's Antumi.app.
 function localRule(): { executable?: string } {
-  return app.isPackaged ? { executable: app.getPath('exe') } : {}
+  return app.isPackaged && process.platform === 'darwin' ? { executable: app.getPath('exe') } : {}
+}
+
+function identityCheck(): boolean {
+  return app.isPackaged && process.platform === 'darwin'
 }
 
 // The rules themselves are in backend-lifecycle, which a backend inside WSL runs too.
@@ -46,17 +51,19 @@ export function stopBackendForInstall(confirmed?: readonly string[]): Promise<Ba
 }
 
 export function readDaemonBuild(): Promise<DaemonBuildState> {
-  if (!app.isPackaged) return Promise.resolve({ stale: false, version: null, pid: null, executable: null, bundle: null, busy: false, blockers: [] })
+  if (!identityCheck()) return Promise.resolve({ stale: false, version: null, pid: null, executable: null, bundle: null, busy: false, blockers: [] })
   return daemonBuildState(app.getVersion(), undefined, localRule())
 }
 
-// Stops a leftover daemon that is not this build, then starts this one. Core of this version stays.
+// Stops a leftover daemon that is not this build, then starts this build's daemon and, if it is
+// also leftover, this build's core.
 export function replaceStaleDaemon(confirmed?: readonly string[]): Promise<BackendStop> {
-  if (!app.isPackaged) return Promise.resolve({ stopped: true })
+  if (!identityCheck()) return Promise.resolve({ stopped: true })
   return serialized(async () => {
     const stop = await stopStaleDaemonAt(app.getVersion(), undefined, localRule(), confirmed)
     if (!stop.stopped) return stop
-    if (await daemonToStart(app.getVersion(), undefined, localRule())) await launch(['daemon'])
+    const names = await backendToStart(app.getVersion(), undefined, localRule())
+    if (names.length) await launch(names)
     return stop
   })
 }
@@ -208,10 +215,12 @@ export async function restoreCore(onCoreReady?: (endpoint: CoreEndpoint) => void
 // the old code keeps serving. Same version is not enough after an overlay: the vnode path and
 // inode have to match too. Busy at launch, it is asked again while the app runs, and replaced
 // once it runs nothing. A daemon that is gone altogether (it crashed, or was killed) is started
-// again too. Core reconnects to the new one by itself.
+// again too. A leftover same-version core is replaced with it; sessions live in the daemon, so
+// core restarting does not stop them.
 export function replaceOldDaemon(): Promise<void> {
   if (!app.isPackaged) return Promise.resolve()
   return serialized(async () => {
-    if (await daemonToStart(app.getVersion(), undefined, localRule())) await launch(['daemon'])
+    const names = await backendToStart(app.getVersion(), undefined, localRule())
+    if (names.length) await launch(names)
   })
 }

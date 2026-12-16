@@ -7,6 +7,7 @@ import type { CoreEndpoint } from '../rpc'
 import { readCoreEndpoint } from './core-endpoint'
 import { createLineDecoder, daemonSchemas, type DaemonParams, type DaemonResult } from './daemon-protocol'
 import { antumiPaths } from './paths'
+import { processImage } from './process-image'
 import { compareVersions } from '../version-order'
 
 // How an app treats a backend of another build. One app per home (this machine, a WSL distro)
@@ -41,10 +42,24 @@ async function staleDaemon(info: Record<string, unknown>, version: string, rule:
   if (!(await sameExecutable(reported, rule.executable))) return true
   const reportedInode = typeof info.inode === 'string' ? info.inode : ''
   // Same path is not the same file after an in-place overlay: the leftover process keeps the old
-  // inode. A daemon that names its binary but not the inode is treated as leftover too.
-  if (!reportedInode) return true
+  // inode. A daemon that names its binary but not the inode cannot be told apart that way, so the
+  // matching path is enough.
+  if (!reportedInode) return false
   const expectedInode = await stat(rule.executable).then((entry) => String(entry.ino), () => '')
   return expectedInode !== '' && reportedInode !== expectedInode
+}
+
+// Core does not report its binary. The PID in core.json is what the app inspects, the same way
+// it tells a leftover daemon from this build.
+async function leftoverCore(pid: number, version: string, rule: ReplaceRule): Promise<boolean> {
+  if (!rule.executable || pid <= 0) return false
+  const image = await processImage(pid)
+  if (!image.executable) return false
+  return staleDaemon({
+    version,
+    executable: image.executable,
+    ...(image.inode ? { inode: image.inode } : {})
+  }, version, rule)
 }
 
 // The rules for replacing a running daemon and core with an app's own, on plain Node: the desktop
@@ -302,8 +317,11 @@ export async function backendToStart(version: string, home?: string, rule: Repla
   const daemon = await daemonToStart(version, home, rule)
   const running = await runningCore(home)
   // A core of this build stays, and a newer one where the rule keeps it: it reconnects to a new
-  // daemon by itself.
-  if (running !== null && !replaces(running.version, version, rule)) return daemon ? ['daemon'] : []
+  // daemon by itself. Same version is not enough after an overlay: leftover core still asks for
+  // folder access under the old bundle, and restarting it is cheap because sessions live in the
+  // daemon.
+  const leftover = running !== null && !replaces(running.version, version, rule) && await leftoverCore(running.pid, version, rule)
+  if (running !== null && !replaces(running.version, version, rule) && !leftover) return daemon ? ['daemon'] : []
   if (running) await retireCore(running, version)
   return ['daemon', 'core']
 }

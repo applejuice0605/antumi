@@ -33,7 +33,7 @@ describe('daemon info', () => {
     expect(daemonSchemas.info.result.parse({
       version: '0.23.2',
       pid: 1,
-      features: ['daemon-identity'],
+      features: ['unset-env'],
       executable: '/Applications/Antumi.app/Contents/MacOS/Antumi',
       bundle: '/Applications/Antumi.app',
       inode: '67814694'

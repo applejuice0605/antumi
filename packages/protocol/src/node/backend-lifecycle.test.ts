@@ -28,6 +28,14 @@ afterEach(async () => {
 })
 
 // A process of its own to stand for a daemon's or core's, so one can be seen to end.
+async function otherBinary(): Promise<{ proc: ChildProcess; pid: number }> {
+  const proc = spawn('/bin/sleep', ['30'], { stdio: ['ignore', 'ignore', 'ignore'] })
+  cleanup.push(() => proc.kill('SIGKILL'))
+  if (proc.pid === undefined) throw new Error('sleep did not start')
+  await new Promise((resolve) => setTimeout(resolve, 50))
+  return { proc, pid: proc.pid }
+}
+
 async function child(ignoreTerm = false): Promise<{ proc: ChildProcess; pid: number }> {
   const script = `${ignoreTerm ? "process.on('SIGTERM', () => {});" : ''}setInterval(() => {}, 1000);process.stdout.write('ready')`
   const proc = spawn(process.execPath, ['-e', script], { stdio: ['ignore', 'pipe', 'ignore'] })
@@ -267,6 +275,13 @@ describe.skipIf(process.platform === 'win32')('backend lifecycle', () => {
       expect(daemon.asked).toEqual(['info', 'retire'])
     })
 
+    it('keeps a same-path daemon that names its binary but not the inode', async () => {
+      const daemon = await fakeDaemon({ version: APP, pid: 112, executable: HERE.executable })
+      expect(await retireOldDaemon(APP, home, { executable: HERE.executable })).toBe(false)
+      expect(daemon.asked).toEqual(['info'])
+      expect(await daemonPresence(home)).toBe('there')
+    })
+
     it('does not compare executables on a shared server, even of this version', async () => {
       const daemon = await fakeDaemon({ version: APP, pid: 108, executable: '/opt/other-node' })
       expect(await retireOldDaemon(APP, home)).toBe(false)
@@ -394,6 +409,24 @@ describe.skipIf(process.platform === 'win32')('backend lifecycle', () => {
       await fakeCore(APP, process.pid)
       expect(await backendToStart(APP, home, { executable: process.execPath })).toEqual([])
       expect(await daemonPresence(home)).toBe('there')
+    })
+
+    it('retires a same-version core that is not this build and starts it again', async () => {
+      const core = await otherBinary()
+      await fakeDaemon({ version: APP, pid: 209, ...HERE })
+      await fakeCore(APP, core.pid)
+      expect(await backendToStart(APP, home, { executable: process.execPath })).toEqual(['daemon', 'core'])
+      expect(await gone(core.proc)).toBe(true)
+    })
+
+    it('replaces a leftover same-version core even while the leftover daemon is busy', async () => {
+      const core = await otherBinary()
+      await fakeDaemon({ version: APP, pid: 210, live: 1, executable: '/Applications/Antumi.old.app/Contents/MacOS/Antumi' })
+      await fakeCore(APP, core.pid)
+      // Asking for a daemon beside one already serving is safe: the extra process leaves by itself.
+      expect(await backendToStart(APP, home, { executable: process.execPath })).toEqual(['daemon', 'core'])
+      expect(await daemonPresence(home)).toBe('there')
+      expect(await gone(core.proc)).toBe(true)
     })
 
     it('starts only the daemon when the core is current and no daemon runs', async () => {

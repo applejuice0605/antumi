@@ -18,11 +18,10 @@ function bundleOf(executable: string): string | null {
   return basename(macos) === 'MacOS' && basename(contents) === 'Contents' && bundle.endsWith('.app') ? bundle : null
 }
 
-// Cached: the loaded image does not change for the life of the process, and info is asked often.
-let reportedImage: ReturnType<typeof processImage> | undefined
+// Inode is cached inside processImage; the mapped path is read again on each info, because a
+// bundle renamed after the first read still leaves the leftover process under the old inode.
 function imageOfThisProcess() {
-  reportedImage ??= processImage()
-  return reportedImage
+  return processImage()
 }
 
 // Enough for a reattaching UI to repaint recent output; not a full history.
@@ -63,7 +62,7 @@ type Session = {
 }
 
 export type DaemonHandlers = {
-  [M in DaemonMethod]: (params: DaemonParsedParams<M>) => M extends 'portsList' | 'portsStop' | 'processUnder' ? Promise<DaemonResult<M>> : DaemonResult<M>
+  [M in DaemonMethod]: (params: DaemonParsedParams<M>) => M extends 'info' | 'portsList' | 'portsStop' | 'processUnder' ? Promise<DaemonResult<M>> : DaemonResult<M>
 }
 
 const NOT_STARTED: HostedProcess = { write() {}, resize() {}, requestExit() {}, kill() {} }
@@ -89,6 +88,7 @@ export function createSessionHost(emit: (event: DaemonEvent) => void, awake: Awa
   const sessions = new Map<string, Session>()
   // Set once it has agreed to leave: nothing may start between that answer and its going.
   let retiring = false
+  void processImage()
   const ports = new SessionPorts(() => [...sessions.values()].flatMap((session) => session.exitCode === null && session.process.pid !== undefined
     ? [{ sessionId: session.id, pid: session.process.pid, canStopRoot: session.io === 'pty' }]
     : []))
@@ -243,17 +243,17 @@ export function createSessionHost(emit: (event: DaemonEvent) => void, awake: Awa
     awakeStatus() {
       return awake.status()
     },
-    info() {
+    async info() {
       // clean-pipe: spawnPipeClean, which an agent answering on a chat platform is started with.
       // unset-env: removes Launch.unsetEnv keys before spawning an agent or login terminal.
       // executable/bundle/inode: the app compares these with its own, so a leftover process from a
       // renamed copy is replaced even when the version string did not change.
-      const { executable, inode } = imageOfThisProcess()
+      const { executable, inode } = await imageOfThisProcess()
       const bundle = bundleOf(executable)
       return {
         version: lifecycle.version,
         pid: process.pid,
-        features: ['agent-cli-maintenance', 'clean-pipe', 'unset-env', 'daemon-identity'],
+        features: ['agent-cli-maintenance', 'clean-pipe', 'unset-env'],
         executable,
         ...(bundle ? { bundle } : {}),
         ...(inode ? { inode } : {})
