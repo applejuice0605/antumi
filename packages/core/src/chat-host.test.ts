@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ChatReference, ChatItem } from '@antumi/protocol'
 import type { StageMessage } from './chat-driver'
 import type { UsageReport } from './usage-source'
-import { ChatHost, STEER_TIMING, settledRequests, type ChatSink, type ChatStage } from './chat-host'
+import { ChatHost, STEER_TIMING, type ChatSink, type ChatStage } from './chat-host'
 import { AttachmentStore } from './attachment-store'
 import { ChatLog } from './chat-log'
 import { fakeChatDaemon } from './fake-chat-agent'
@@ -48,14 +48,6 @@ const canUseTool = (requestId: string) => ({
 })
 
 describe('ChatHost', () => {
-  it('settles interrupted streamed text in ended history without mutating the source', () => {
-    const items = [
-      { id: 'thought', kind: 'reasoning', text: 'thinking', streaming: true, at: 1 },
-      { id: 'reply', kind: 'assistant', text: 'partial', streaming: true, at: 2 }
-    ] as ChatItem[]
-    expect(settledRequests(items)).toEqual(items.map((item) => ({ ...item, streaming: false })))
-    expect(items.every((item) => 'streaming' in item && item.streaming)).toBe(true)
-  })
   let root: string
   let daemon: ReturnType<typeof fakeChatDaemon>
   let attachments: AttachmentStore
@@ -89,6 +81,20 @@ describe('ChatHost', () => {
     const resolution = (stage: ChatStage) => host.items(stage).find((item) => item.kind === 'approval')
     expect(resolution(STAGE)).toMatchObject({ resolution: null })
     expect(resolution({ ...STAGE, ended: true })).toMatchObject({ resolution: 'cancelled' })
+  })
+
+  it('shows the text an ended stage was still streaming as finished, keeping what it said', () => {
+    ChatLog.of(root, STAGE.conversationId, STAGE.stageId).append([
+      { dir: 'in', at: 1, frame: { type: 'stream_event', event: { type: 'message_start', message: { id: 'msg-1' } } } },
+      { dir: 'in', at: 2, frame: { type: 'stream_event', event: { type: 'content_block_start', index: 0, content_block: { type: 'thinking', thinking: '' } } } },
+      { dir: 'in', at: 3, frame: { type: 'stream_event', event: { type: 'content_block_delta', index: 0, delta: { type: 'thinking_delta', thinking: 'thinking' } } } },
+      { dir: 'in', at: 4, frame: { type: 'stream_event', event: { type: 'content_block_start', index: 1, content_block: { type: 'text', text: '' } } } },
+      { dir: 'in', at: 5, frame: { type: 'stream_event', event: { type: 'content_block_delta', index: 1, delta: { type: 'text_delta', text: 'partial' } } } }
+    ])
+    const host = new ChatHost(daemon, root, attachments, recordingSink().sink)
+    const texts = (stage: ChatStage) => host.items(stage).filter((item) => item.kind === 'assistant' || item.kind === 'reasoning')
+    expect(texts(STAGE)).toMatchObject([{ kind: 'reasoning', text: 'thinking', streaming: true }, { kind: 'assistant', text: 'partial', streaming: true }])
+    expect(texts({ ...STAGE, ended: true })).toMatchObject([{ kind: 'reasoning', text: 'thinking', streaming: false }, { kind: 'assistant', text: 'partial', streaming: false }])
   })
 
   it('initializes the agent, then carries a message and its reply', async () => {
