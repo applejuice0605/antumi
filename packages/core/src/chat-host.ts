@@ -1465,6 +1465,7 @@ export class ChatHost {
 // down leaves no exit to close them): nothing can answer them now.
 export function settledRequests(items: ChatItem[]): ChatItem[] {
   return items.map((item) => {
+    if ((item.kind === 'reasoning' || item.kind === 'assistant') && item.streaming) return { ...item, streaming: false }
     if (item.kind === 'approval' && item.resolution === null) return { ...item, resolution: 'cancelled' as const }
     if (item.kind === 'question' && item.resolution === null) return { ...item, resolution: 'cancelled' as const }
     return item

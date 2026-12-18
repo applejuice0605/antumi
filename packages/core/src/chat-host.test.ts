@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ChatReference, ChatItem } from '@antumi/protocol'
 import type { StageMessage } from './chat-driver'
 import type { UsageReport } from './usage-source'
-import { ChatHost, STEER_TIMING, type ChatSink, type ChatStage } from './chat-host'
+import { ChatHost, STEER_TIMING, settledRequests, type ChatSink, type ChatStage } from './chat-host'
 import { AttachmentStore } from './attachment-store'
 import { ChatLog } from './chat-log'
 import { fakeChatDaemon } from './fake-chat-agent'
@@ -48,6 +48,14 @@ const canUseTool = (requestId: string) => ({
 })
 
 describe('ChatHost', () => {
+  it('settles interrupted streamed text in ended history without mutating the source', () => {
+    const items = [
+      { id: 'thought', kind: 'reasoning', text: 'thinking', streaming: true, at: 1 },
+      { id: 'reply', kind: 'assistant', text: 'partial', streaming: true, at: 2 }
+    ] as ChatItem[]
+    expect(settledRequests(items)).toEqual(items.map((item) => ({ ...item, streaming: false })))
+    expect(items.every((item) => 'streaming' in item && item.streaming)).toBe(true)
+  })
   let root: string
   let daemon: ReturnType<typeof fakeChatDaemon>
   let attachments: AttachmentStore
