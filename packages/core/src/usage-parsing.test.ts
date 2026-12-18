@@ -1,7 +1,7 @@
-import { describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it } from 'vitest'
 import { parseClaudeResets, parseClaudeUsage, parseCliVersion, rateLimitReport } from './agents/claude/claude-usage'
 import { consumeRequest, parseCodexUsage, parseConsumeOutcome, parseResetCredits } from './agents/codex/codex-usage'
-import { parseCursorPlan, parseCursorUsage } from './agents/cursor/cursor-usage'
+import { parseCursorPlan, parseCursorUsage, resetCursorUsagePeriodForTest } from './agents/cursor/cursor-usage'
 
 describe('parseClaudeUsage', () => {
   it('maps the 5-hour and 7-day windows', () => {
@@ -221,6 +221,8 @@ describe('rateLimitReport', () => {
 })
 
 describe('parseCursorUsage', () => {
+  beforeEach(() => resetCursorUsagePeriodForTest())
+
   // GetCurrentPeriodUsage as a Team plan answered it, trimmed: its money amounts say the included
   // spend is used up, its percentages (what Cursor shows) say 9%.
   const answer = {
@@ -230,12 +232,35 @@ describe('parseCursorUsage', () => {
     spendLimitUsage: { pooledUsed: 0, limitType: 'team' },
     displayMessage: "You've hit your usage limit"
   }
+  const weeklyPlan = {
+    planInfo: { planName: 'Premium', includedUsagePeriod: 'INCLUDED_USAGE_PERIOD_WEEKLY', includedUsageResetsAt: '1797860498634', billingCycleEnd: '1800081403738' }
+  }
+  const weeklyUsage = {
+    billingCycleStart: '1797255698634',
+    billingCycleEnd: '1797860498634',
+    planUsage: { autoPercentUsed: 65.74, totalPercentUsed: 65.74 }
+  }
 
   it('reads the billing month by its percentages: the total, and the API share for models picked by name', () => {
     expect(parseCursorUsage(answer)).toEqual([
       { kind: 'monthly', model: null, usedPercent: 9.404, windowMinutes: 43_200, resetsAt: 1_793_041_720_000 },
       { kind: 'monthly', model: 'API', usedPercent: 30.075000000000003, windowMinutes: 43_200, resetsAt: 1_793_041_720_000 }
     ])
+  })
+
+  it('reads a weekly included pool from the plan, even when the billed month is a different clock', () => {
+    expect(parseCursorUsage(weeklyUsage, weeklyPlan)).toEqual([
+      { kind: 'weekly', model: null, usedPercent: 65.74, windowMinutes: 10_080, resetsAt: 1_797_860_498_634 }
+    ])
+    expect(parseCursorUsage(weeklyUsage, { planInfo: { includedUsagePeriod: 2, includedUsageResetsAt: 1_797_860_498_634 } })[0]?.kind).toBe('weekly')
+    expect(parseCursorUsage(answer, { planInfo: { includedUsagePeriod: 'INCLUDED_USAGE_PERIOD_MONTHLY' } })[0]?.kind).toBe('monthly')
+  })
+
+  it('falls back to the window length, then to the last period Cursor stated', () => {
+    expect(parseCursorUsage(weeklyUsage)[0]).toMatchObject({ kind: 'weekly', windowMinutes: 10_080, resetsAt: 1_797_860_498_634 })
+    expect(parseCursorUsage({ planUsage: { totalPercentUsed: 10 } })[0]).toMatchObject({ kind: 'weekly', windowMinutes: 10_080, resetsAt: null })
+    resetCursorUsagePeriodForTest()
+    expect(parseCursorUsage({ planUsage: { totalPercentUsed: 10 } })[0]).toMatchObject({ kind: 'monthly', windowMinutes: 43_200, resetsAt: null })
   })
 
   it('keeps to what is there: no plan usage, no cycle, a percentage past the cap', () => {
