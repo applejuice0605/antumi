@@ -4791,6 +4791,70 @@ describe('ConversationService', () => {
     expect(service.get(busy.id).sessionId).not.toBeNull()
   })
 
+  it('keeps a recovered turn after idle reclaim, until a later turn fails or the conversation is deleted', async () => {
+    const fail = (sessionId: string, text: string) => {
+      daemon.emit(sessionId, { type: 'assistant', uuid: `fail-${text}`, message: { id: `fail-${text}`, content: [{ type: 'text', text }] }, parent_tool_use_id: null })
+      daemon.emit(sessionId, { type: 'result', subtype: 'error_during_execution', is_error: true, result: text, terminal_reason: 'error', duration_ms: 5 })
+    }
+    daemon.reply = (sessionId, text) => fail(sessionId, text)
+    const chat = await service.create('claude', [])
+    await service.send(chat.id, 'first failure')
+    await settle()
+    expect(service.get(chat.id).lastTurn).toMatchObject({ state: 'failed' })
+
+    daemon.reply = (sessionId, text) => {
+      daemon.emit(sessionId, { type: 'assistant', uuid: `uuid-${text}`, message: { id: `msg-${text}`, content: [{ type: 'text', text: `echo: ${text}` }] }, parent_tool_use_id: null })
+      daemon.emit(sessionId, { type: 'result', subtype: 'success', is_error: false, result: `echo: ${text}`, terminal_reason: 'completed', duration_ms: 5 })
+    }
+    await service.send(chat.id, 'recovered')
+    await settle()
+    const recovered = service.get(chat.id).lastTurn
+    expect(recovered).toMatchObject({ state: 'completed' })
+
+    await service.releaseIdle(Date.now() + 31 * 60_000)
+    expect(service.get(chat.id)).toMatchObject({ sessionId: null, lastExit: { code: null }, lastTurn: recovered })
+
+    await service.continue(chat.id)
+    expect(service.get(chat.id).sessionId).not.toBeNull()
+    expect(service.get(chat.id).lastTurn).toEqual(recovered)
+
+    daemon.reply = () => {}
+    await service.send(chat.id, 'later failure')
+    await settle()
+    expect(service.get(chat.id).chat?.turn).toBe('running')
+    expect(service.get(chat.id).lastTurn).toEqual(recovered)
+
+    fail(service.get(chat.id).sessionId!, 'later failure')
+    await settle()
+    expect(service.get(chat.id).lastTurn).toMatchObject({ state: 'failed' })
+    expect(service.get(chat.id).lastTurn?.id).not.toBe(recovered?.id)
+
+    const deleted = chat.id
+    await service.delete(deleted)
+    expect(service['chats'].lastTurn(deleted)).toBeNull()
+    const again = await service.create('claude', [])
+    expect(again.id).not.toBe(deleted)
+    expect(again.lastTurn ?? null).toBeNull()
+  })
+
+  it('keeps an unrecovered last failure after the process stops, and does not invent lastTurn from history on a new core', async () => {
+    daemon.reply = (sessionId, text) => {
+      daemon.emit(sessionId, { type: 'result', subtype: 'error_during_execution', is_error: true, result: text, terminal_reason: 'error', duration_ms: 5 })
+    }
+    const chat = await service.create('claude', [])
+    await service.send(chat.id, 'still failed')
+    await settle()
+    expect(service.get(chat.id).lastTurn).toMatchObject({ state: 'failed' })
+    await service.releaseIdle(Date.now() + 31 * 60_000)
+    expect(service.get(chat.id)).toMatchObject({ sessionId: null, lastExit: { code: null }, lastTurn: { state: 'failed' } })
+
+    service = serve()
+    expect(service.get(chat.id).lastTurn ?? null).toBeNull()
+    await service.continue(chat.id)
+    expect(service.get(chat.id).sessionId).not.toBeNull()
+    expect(service.get(chat.id).lastTurn ?? null).toBeNull()
+  })
+
   it('makes way for a handoff from an idle agent but not a working one, which a continue leaves as it is', async () => {
     const idle = await service.create('claude', [])
     expect((await codexOpens(service.handoff(idle.id, 'codex', '', false))).agent).toBe('codex')

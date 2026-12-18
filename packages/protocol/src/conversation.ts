@@ -61,7 +61,9 @@ export const Conversation = z.object({
   // null before any run has ended. Older cores leave it out.
   // A live exit announcement may mark that the last turn already supplied a failure notice.
   lastExit: z.object({ code: z.number().int().nullable(), at: z.number() }).nullable().optional(),
-  // Null until this core observes a live turn settle. Older cores omit it.
+  // Null until this core observes a live turn settle. Kept after that process stops, and while a
+  // new process has not finished another turn. A later settled turn replaces it. Cleared when the
+  // conversation is deleted. Older cores omit it.
   lastTurn: z.object({ stageId: z.string(), id: z.string(), state: ChatTurnState }).nullable().optional(),
   delegationDelivery: z.object({
     batchId: z.string().uuid(),

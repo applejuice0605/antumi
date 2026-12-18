@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { Conversation } from './conversation'
-import { conversationAlert, waitingCount } from './conversation-alerts'
+import { conversationAlert, conversationFinished, waitingCount } from './conversation-alerts'
 import { CORE_FEATURES, rpcSchemas } from './rpc'
 
 const base = Conversation.parse({ id: crypto.randomUUID(), title: 'Member', titleLocked: false, agent: 'claude', workspacePath: '/p', projectPaths: ['/p'],
@@ -14,6 +14,22 @@ describe('a delegated member\'s request reaching the user', () => {
     expect(conversationAlert(base, waiting, () => false)).toBe('waiting')
     expect(conversationAlert(waiting, waiting, () => false)).toBeNull()
     expect(conversationAlert(base, { ...base, chat: { turn: 'idle' } }, () => false)).toBeNull()
+  })
+})
+
+describe('a completed turn kept after the process stops', () => {
+  it('does not finish again when only the idle process went away, and does finish when a later turn completes', () => {
+    const done = Conversation.parse({
+      id: crypto.randomUUID(), title: 'Chat', titleLocked: false, agent: 'claude', workspacePath: '/p', projectPaths: ['/p'],
+      managedWorkspace: false, sessionId: 's', createdAt: 1, updatedAt: 1, chat: { turn: 'idle' },
+      lastTurn: { stageId: 'stage', id: 'ok', state: 'completed' }
+    })
+    const reclaimed = { ...done, sessionId: null, chat: null, lastExit: { code: null, at: 2 } }
+    expect(conversationFinished(done, reclaimed)).toBe(false)
+    expect(conversationAlert(done, reclaimed, () => false)).toBeNull()
+    const later = { ...reclaimed, sessionId: 's2', chat: { turn: 'idle' as const }, lastTurn: { stageId: 'stage', id: 'next', state: 'completed' as const } }
+    expect(conversationFinished(reclaimed, later)).toBe(true)
+    expect(conversationAlert(reclaimed, later, () => false)).toBe('finished')
   })
 })
 

@@ -233,6 +233,53 @@ describe('ChatHost', () => {
     expect(host.lastTurn(STAGE.conversationId)).toMatchObject({ stageId: STAGE.stageId, state: 'completed' })
   })
 
+  it('keeps a settled turn after the process stops and until a later turn on a new process finishes', async () => {
+    const { host, sessionId } = await started()
+    await host.send(STAGE.conversationId, 'recovered')
+    await flushMicrotasks()
+    const settled = host.lastTurn(STAGE.conversationId)
+    expect(settled).toMatchObject({ stageId: STAGE.stageId, state: 'completed' })
+
+    daemon.exit(sessionId, 143)
+    await flushMicrotasks()
+    expect(host.activity(STAGE.conversationId)).toBeNull()
+    expect(host.lastTurn(STAGE.conversationId)).toEqual(settled)
+
+    // Continue starts a new stage. Reopening the ended stage would replay its exit and never start.
+    const nextStage: ChatStage = { ...STAGE, stageId: 'stage-2' }
+    const { sessionId: next } = await daemon.request('spawnPipe', { command: 'claude', args: [], cwd: '/work/repo', env: {} })
+    await host.open(nextStage, next, 0, true)
+    expect(host.activity(STAGE.conversationId)).toBe('idle')
+    expect(host.lastTurn(STAGE.conversationId)).toEqual(settled)
+
+    daemon.reply = () => {}
+    await host.send(STAGE.conversationId, 'again', [], false, false, 'again')
+    expect(host.activity(STAGE.conversationId)).toBe('running')
+    expect(host.lastTurn(STAGE.conversationId)).toEqual(settled)
+
+    daemon.emit(next, { type: 'assistant', uuid: 'fail-again', message: { id: 'fail-again', content: [{ type: 'text', text: 'again' }] }, parent_tool_use_id: null })
+    daemon.emit(next, { type: 'result', subtype: 'error_during_execution', is_error: true, result: 'again', terminal_reason: 'error', duration_ms: 5 })
+    expect(host.lastTurn(STAGE.conversationId)).toMatchObject({ stageId: nextStage.stageId, state: 'failed' })
+    expect(host.lastTurn(STAGE.conversationId)?.id).not.toBe(settled?.id)
+  })
+
+  it('keeps a failed last turn after the process stops, and drops it when the conversation is forgotten', async () => {
+    const { host, sessionId } = await started()
+    daemon.reply = (id) => {
+      daemon.emit(id, { type: 'result', subtype: 'error_during_execution', is_error: true, result: 'boom', terminal_reason: 'error', duration_ms: 5 })
+    }
+    await host.send(STAGE.conversationId, 'boom')
+    await flushMicrotasks()
+    expect(host.lastTurn(STAGE.conversationId)).toMatchObject({ state: 'failed' })
+
+    daemon.exit(sessionId, 143)
+    await flushMicrotasks()
+    expect(host.lastTurn(STAGE.conversationId)).toMatchObject({ state: 'failed' })
+
+    host.forgetConversation(STAGE.conversationId)
+    expect(host.lastTurn(STAGE.conversationId)).toBeNull()
+  })
+
   it('tells of the oldest open request, and tells again when one of several is answered', async () => {
     const recorded = recordingSink()
     const { host } = await started(recorded.sink)

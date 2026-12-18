@@ -188,6 +188,9 @@ export class ChatHost {
   private readonly lives = new Map<string, Live>()
   private readonly history = new Map<string, ChatDriver>()
   private readonly messageIds = new Map<string, Set<string>>()
+  // Turns this host saw settle. Kept after the process stops and while a new one has not finished
+  // another turn, so a recovered failure stays recovered. A later failed turn replaces it.
+  private readonly seenTurns = new Map<string, NonNullable<Conversation['lastTurn']>>()
   // What a stage looked like when its start failed, by the rejection that said so.
   private readonly startFailures = new WeakMap<Error, ChatStartSnapshot>()
 
@@ -374,7 +377,12 @@ export class ChatHost {
   }
 
   lastTurn(conversationId: string): Conversation['lastTurn'] {
-    return this.liveOf(conversationId)?.lastTurn ?? null
+    return this.liveOf(conversationId)?.lastTurn ?? this.seenTurns.get(conversationId) ?? null
+  }
+
+  // A deleted conversation must not leave a settled turn that a later query could still read.
+  forgetConversation(conversationId: string): void {
+    this.seenTurns.delete(conversationId)
   }
   turnReply(conversationId: string, turn: { stageId: string; id: string }): string {
     const live = this.liveOf(conversationId)
@@ -1165,6 +1173,7 @@ export class ChatHost {
       if (item.kind !== 'turn' || live.settledTurns.has(item.id)) continue
       live.settledTurns.add(item.id)
       live.lastTurn = { stageId: item.stageId, id: item.id, state: item.state }
+      this.seenTurns.set(live.conversationId, live.lastTurn)
       // A usage limit has its own card, from which core goes on by itself: not a failure to tell of.
       if (item.state === 'failed' && !live.driver.items.get(`limit:${item.id.replace(/^turn:/, '')}`)) failedTurns.push(item)
     }

@@ -305,6 +305,16 @@ describe('noticesBetween', () => {
     expect(noticesBetween(snapshot([running]), snapshot([conversation('a', { sessionId: null, chat: null, lastTurn: null })]))).toEqual([])
   })
 
+  it('does not announce the same completed turn again when the idle process is reclaimed', () => {
+    const done = conversation('a', { lastTurn: { stageId: 'stage', id: 'turn:one', state: 'completed' } })
+    const reclaimed = conversation('a', { sessionId: null, chat: null, lastExit: { code: null, at: 5 }, lastTurn: { stageId: 'stage', id: 'turn:one', state: 'completed' } })
+    expect(noticesBetween(snapshot([done]), snapshot([reclaimed]))).toEqual([])
+    const later = conversation('a', { lastTurn: { stageId: 'stage', id: 'turn:two', state: 'completed' } })
+    expect(noticesBetween(snapshot([reclaimed]), snapshot([later]))).toEqual([
+      { title: '会话 a', body: 'Agent 这一轮做完了', target: { kind: 'conversation', id: 'a' }, turnKey: 'a:stage:turn:two' }
+    ])
+  })
+
   it('does not report an idle chat as finishing a turn when its delegation settles', () => {
     const before = conversation('a', { delegation: { open: 1, awaiting: 0, writing: false } })
     const after = conversation('a', { delegation: { open: 0, awaiting: 0, writing: false } })
