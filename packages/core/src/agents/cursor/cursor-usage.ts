@@ -22,14 +22,6 @@ const execFileAsync = promisify(execFile)
 
 type IncludedPeriod = Extract<UsageWindow['kind'], 'weekly' | 'monthly'>
 
-// Kept across reads in this process: a later reply that names neither a period nor a window length
-// still shows the last period Cursor itself stated, rather than flipping a weekly plan back to a month.
-let lastIncludedPeriod: IncludedPeriod | null = null
-
-export function resetCursorUsagePeriodForTest(): void {
-  lastIncludedPeriod = null
-}
-
 // macOS keeps the Cursor CLI's login in the keychain; elsewhere, or when told to, it uses auth.json.
 export async function readCursorAccessToken(): Promise<string | null> {
   if (process.platform === 'darwin') {
@@ -61,12 +53,13 @@ const PeriodUsage = z.object({
   planUsage: z.object({ totalPercentUsed: Percent, apiPercentUsed: Percent }).nullish().catch(null)
 })
 
+// Each field on its own: a change to one leaves the others readable.
 const PlanInfo = z.object({
   planInfo: z.object({
-    planName: z.string().min(1).optional(),
-    includedUsagePeriod: z.union([z.string(), z.number()]).nullish(),
+    planName: z.string().min(1).nullish().catch(null),
+    includedUsagePeriod: z.union([z.string(), z.number()]).nullish().catch(null),
     includedUsageResetsAt: Millis.catch(null)
-  }).nullish()
+  }).nullish().catch(null)
 })
 
 // The enum may arrive as its number or its name, prefixed or not. 2 is weekly in Cursor's own replies.
@@ -86,13 +79,6 @@ function periodFromMinutes(minutes: number | null): IncludedPeriod | null {
   return null
 }
 
-function includedPeriod(plan: unknown, minutes: number | null): IncludedPeriod {
-  const stated = periodFromPlan(PlanInfo.safeParse(plan).data?.planInfo?.includedUsagePeriod)
-  const kind = stated ?? periodFromMinutes(minutes) ?? lastIncludedPeriod ?? 'monthly'
-  lastIncludedPeriod = kind
-  return kind
-}
-
 // Cursor's money amounts no longer add up to its progress (a plan shows its included spend all used
 // at 9%): the percentages are what Cursor itself shows, so only they are read. Total covers every
 // model; API is the share of it for models picked by name rather than Auto.
@@ -103,10 +89,11 @@ export function parseCursorUsage(body: unknown, plan: unknown = null): UsageWind
   }
   const { billingCycleStart: start, billingCycleEnd: end, planUsage } = parsed.data
   const minutes = start !== null && end !== null && end > start ? Math.round((end - start) / 60_000) : null
-  const kind = includedPeriod(plan, minutes)
+  const info = PlanInfo.safeParse(plan).data?.planInfo
+  // What the plan states wins, then the window's length; with neither, a month as plans had before.
+  const kind = periodFromPlan(info?.includedUsagePeriod) ?? periodFromMinutes(minutes) ?? 'monthly'
   const windowMinutes = minutes ?? (kind === 'weekly' ? WEEK_MINUTES : MONTH_MINUTES)
-  const weeklyReset = PlanInfo.safeParse(plan).data?.planInfo?.includedUsageResetsAt ?? null
-  const resetsAt = kind === 'weekly' ? weeklyReset ?? end : end
+  const resetsAt = kind === 'weekly' ? info?.includedUsageResetsAt ?? end : end
   const window = (model: string | null, percent: number | null | undefined): UsageWindow[] =>
     percent === null || percent === undefined ? [] : [{ kind, model, usedPercent: Math.min(100, Math.max(0, percent)), windowMinutes, resetsAt }]
   return [...window(null, planUsage.totalPercentUsed), ...window('API', planUsage.apiPercentUsed)]

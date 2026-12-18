@@ -1,7 +1,7 @@
-import { beforeEach, describe, expect, it } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import { parseClaudeResets, parseClaudeUsage, parseCliVersion, rateLimitReport } from './agents/claude/claude-usage'
 import { consumeRequest, parseCodexUsage, parseConsumeOutcome, parseResetCredits } from './agents/codex/codex-usage'
-import { parseCursorPlan, parseCursorUsage, resetCursorUsagePeriodForTest } from './agents/cursor/cursor-usage'
+import { parseCursorPlan, parseCursorUsage } from './agents/cursor/cursor-usage'
 
 describe('parseClaudeUsage', () => {
   it('maps the 5-hour and 7-day windows', () => {
@@ -221,8 +221,6 @@ describe('rateLimitReport', () => {
 })
 
 describe('parseCursorUsage', () => {
-  beforeEach(() => resetCursorUsagePeriodForTest())
-
   // GetCurrentPeriodUsage as a Team plan answered it, trimmed: its money amounts say the included
   // spend is used up, its percentages (what Cursor shows) say 9%.
   const answer = {
@@ -256,11 +254,16 @@ describe('parseCursorUsage', () => {
     expect(parseCursorUsage(answer, { planInfo: { includedUsagePeriod: 'INCLUDED_USAGE_PERIOD_MONTHLY' } })[0]?.kind).toBe('monthly')
   })
 
-  it('falls back to the window length, then to the last period Cursor stated', () => {
+  it('falls back to the window length, then to a month', () => {
     expect(parseCursorUsage(weeklyUsage)[0]).toMatchObject({ kind: 'weekly', windowMinutes: 10_080, resetsAt: 1_797_860_498_634 })
-    expect(parseCursorUsage({ planUsage: { totalPercentUsed: 10 } })[0]).toMatchObject({ kind: 'weekly', windowMinutes: 10_080, resetsAt: null })
-    resetCursorUsagePeriodForTest()
     expect(parseCursorUsage({ planUsage: { totalPercentUsed: 10 } })[0]).toMatchObject({ kind: 'monthly', windowMinutes: 43_200, resetsAt: null })
+  })
+
+  it('keeps the plan name and period when another plan field changes shape', () => {
+    const changed = { planInfo: { planName: 'Premium', includedUsagePeriod: 'INCLUDED_USAGE_PERIOD_WEEKLY', includedUsageResetsAt: { seconds: 1 } } }
+    expect(parseCursorPlan(changed)).toBe('Premium')
+    expect(parseCursorUsage(answer, changed)[0]).toMatchObject({ kind: 'weekly', resetsAt: 1_793_041_720_000 })
+    expect(parseCursorPlan({ planInfo: { planName: 'Pro', includedUsagePeriod: { weekly: true } } })).toBe('Pro')
   })
 
   it('keeps to what is there: no plan usage, no cycle, a percentage past the cap', () => {
