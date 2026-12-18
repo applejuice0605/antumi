@@ -207,6 +207,28 @@ export const MESSAGES = {
   "RoutineEditor.intoNewHint": {"zh": "每次运行开一条新会话。", "en": "Every run opens a conversation of its own."},
   "RoutineEditor.intoHomeHint": {"zh": "每次运行发到「{name}」的常驻会话，在常驻会话的项目里；它正在忙就排在后面。", "en": "Every run goes into the home conversation of “{name}”, in its projects, and waits its turn while the agent is busy there."},
   "RoutineEditor.intoHomeAllowed": {"zh": "运行按全部放行，常驻会话之后留在这一档，可以在会话里改回。想让它停下等你，在智能体的「配置」里设权限模式。", "en": "Runs are allowed everything, and the home conversation stays in that mode afterwards until you change it there. To have it stop and wait for you, set a permission mode in the agent’s configuration."},
+  "RoutineEditor.handoff": {"zh": "执行后移交", "en": "Hand off after each run"},
+  "RoutineEditor.handoffEnable": {"zh": "运行成功后，把运行结果移交任务给指定的智能体或团队", "en": "When a run ends well, hand its result on as a task to a chosen agent or team"},
+  "RoutineEditor.handoffTarget": {"zh": "移交给", "en": "Hand over to"},
+  "RoutineEditor.handoffPickTarget": {"zh": "选择智能体或团队", "en": "Pick an agent or team"},
+  "RoutineEditor.handoffTeam": {"zh": "团队", "en": "Team"},
+  "RoutineEditor.handoffStart": {"zh": "移交后", "en": "After the handoff"},
+  "RoutineEditor.handoffStartNow": {"zh": "自动启动", "en": "Start at once"},
+  "RoutineEditor.handoffStartKeep": {"zh": "待我启动", "en": "I start it"},
+  "RoutineEditor.handoffSquadNote": {"zh": "团队任务不能无人值守自动启动，会留在任务板上等你启动。", "en": "A team’s task cannot run unattended, so it stays on the board for you to start."},
+  "RoutineEditor.handoffInstruction": {"zh": "移交说明（可选）", "en": "Handoff note (optional)"},
+  "RoutineEditor.handoffInstructionHint": {"zh": "写在运行结果前面，告诉接手方要做什么。例如：修复下面审查发现的问题，跑通测试后提交。", "en": "Goes above the run’s result, saying what the taker does with it — for example: fix the issues the review found below, and commit once the tests pass."},
+  "RoutineEditor.handoffHint": {"zh": "例如定时代码审查后，把审查发现的问题交给开发智能体或团队修复。", "en": "For example, after a scheduled code review, hand its findings to a developer agent or team to fix."},
+  "RoutineEditor.searchAgents": {"zh": "搜索智能体", "en": "Search agents"},
+  "RoutineEditor.noMatchingAgents": {"zh": "没有匹配的智能体", "en": "No matching agents"},
+  "RoutineEditor.searchHandoffTargets": {"zh": "搜索智能体或团队", "en": "Search agents and teams"},
+  "RoutineEditor.noMatchingHandoffTargets": {"zh": "没有匹配的智能体或团队", "en": "No matching agents or teams"},
+  "ConversationHandoff.handoff": {"zh": "移交为任务", "en": "Hand off as a task"},
+  "ConversationHandoff.taskTitle": {"zh": "{title} · 移交处理", "en": "{title} · handoff"},
+  "ConversationHandoff.sourceNote": {"zh": "—— 来自定时任务「{title}」的会话", "en": "—— From the scheduled task “{title}”"},
+  "ConversationHandoff.noProjects": {"zh": "这个会话没有项目，移交的任务将无处可作；先给会话加上项目。", "en": "This conversation has no projects, so a handed-off task would have none to work in. Add one to the conversation first."},
+  "ConversationHandoff.hint": {"zh": "把当前会话的最新回复交给指定智能体或团队接着做。", "en": "Hands the latest reply in this conversation on to the chosen agent or team to pick up."},
+  "ConversationHandoff.submit": {"zh": "移交", "en": "Hand off"},
   "AgentProfiles.archiveWithRoutines": {"zh": "归档「{name}」？用它的 {count} 条定时任务会暂停。", "en": "Archive “{name}”? Its {count} {count, plural, one {routine} other {routines}} will be paused."},
   "SchedulePicker.explainedInSettings": {"zh": "设置里有说明", "en": "see Settings"},
   "AgentPermissions.unattendedDelegationOffHint": { "zh": "定时任务这类没人看着的运行里不委派、不派团队", "en": "No delegating or teams in unattended runs such as routines" },
@@ -1978,8 +2000,8 @@ export const MESSAGES = {
   "sidebar.conversations": { "zh": "会话", "en": "Chats" },
   "sidebar.conversationsUnread": { "zh": "会话 · {count} 个会话有未读回复", "en": "Chats · {count} unread {count, plural, one {chat} other {chats}}" },
   "squad.readOnlyUnsupported": { "zh": "团队中的队长或只读成员需要使用支持只读模式的外部智能体。请在团队设置中修改。", "en": "The team lead and read-only members need agents that support read-only mode. Update the team settings." },
-  "squad.leaderReadOnly": { "zh": "队长必须是只读成员", "en": "The team lead must be a read-only member" },
-  "squad.developerRequired": { "zh": "至少需要一名可修改的成员", "en": "At least one member who can edit is required" },
+  "squad.leaderReadOnly": { "zh": "连接的 Antumi 后端版本较旧，还要求队长只读。请升级后端，或改选一名只读成员当队长。", "en": "The connected Antumi backend is older and still requires a read-only team lead. Update the backend, or make a read-only member the lead." },
+  "squad.developerRequired": { "zh": "连接的 Antumi 后端版本较旧，还要求团队至少有一名可修改的成员。请升级后端，或把一名成员设为「可修改」。", "en": "The connected Antumi backend is older and still requires a member who can edit. Update the backend, or let one member edit." },
   "squad.memberDuplicate": { "zh": "成员标识和名称不能重复", "en": "Member IDs and names must be unique" },
   "SettingsPage.theme": { "zh": "主题", "en": "Theme" },
   "common.off": { "zh": "关闭", "en": "Off" },
@@ -5530,6 +5552,7 @@ export const MESSAGES = {
     "zh": "已归档",
     "en": "Archived"
   },
+  "ConversationList.archiveSort": {"zh": "已归档排序方式", "en": "Sort archived items"},
   "ConversationList.archived_718": {
     "zh": "{value1}已归档{value2}",
     "en": "{value1}Archived{value2}"
@@ -10704,10 +10727,6 @@ export const MESSAGES = {
     "zh": "当前队长不支持团队计划审批，请选择「直接开始」。",
     "en": "This team lead doesn’t support plan approval. Choose Start directly."
   },
-  "SquadLaunchDialog.leaderReadOnlyUnsupported": {
-    "zh": "队长「{name}」使用的 {agent} 不支持只读模式，请在团队设置中更换为支持只读的外部智能体。",
-    "en": "{name}, the team lead, uses {agent}, which does not support read-only mode. Choose an agent that supports it in team settings."
-  },
   "SquadLaunchDialog.memberReadOnlyUnsupported": {
     "zh": "只读成员「{name}」使用的 {agent} 不支持只读模式，请在团队设置中更换外部智能体或将该成员切换为开发测试。",
     "en": "Read-only member {name} uses {agent}, which does not support read-only mode. Change the agent or switch the member to development and testing in team settings."
@@ -10874,22 +10893,12 @@ export const MESSAGES = {
     "zh": "还没有团队运行记录。",
     "en": "No team run history yet."
   },
-  "Squads.readOnlyLeaderBreaksDownWorkAssignsMembers": {
-    "zh": "队长只读：拆分工作、分派给成员、汇总验证结果，自己不改代码。",
-    "en": "Read-only team lead: breaks down work, assigns members, and summarizes verification; does not edit code."
+  "Squads.leaderDuty": {
+    "zh": "队长拆分工作、分派给成员、汇总验证结果，也可以自己改代码；只想让它协调，写进团队指令。",
+    "en": "The lead breaks down work, assigns members and summarizes verification, and may edit code itself; to keep it coordinating only, say so in the team instructions."
   },
   "Squads.readOnlyUnsupportedTag": { "zh": "不支持只读", "en": "No read-only support" },
-  "Squads.leaderReadOnlyUnsupportedOption": { "zh": "不支持只读模式，不能担任队长", "en": "Team leads require read-only support" },
-  "Squads.leaderReadOnlyUnsupportedHint": {
-    "zh": "{agent} 不支持只读模式，请更换为支持只读的外部智能体担任队长。",
-    "en": "{agent} does not support read-only mode. Choose an agent that supports it for the team lead."
-  },
   "Squads.capabilityReadOnlyUnsupported": { "zh": "{agent} 不支持只读模式，仅可用于开发测试", "en": "{agent} supports development and testing only" },
-  "Squads.cannotLeadReadOnlyUnsupported": { "zh": "{agent} 不支持只读模式，不能设为队长", "en": "{agent} cannot lead because it lacks read-only support" },
-  "Squads.leaderReadOnly": {
-    "zh": "队长 · 只读",
-    "en": "Team lead · Read only"
-  },
   "Squads.developmentTesting": {
     "zh": "可修改",
     "en": "Can edit"
@@ -11050,8 +11059,8 @@ export const MESSAGES = {
     "en": "Check team configuration"
   },
   "Squads.chooseEditableMember": {
-    "zh": "团队至少需要一名可修改的成员。请展开一名团队成员，将其能力设为「可修改」，再保存。",
-    "en": "The team needs at least one member who can edit. Expand a team member, set their capability to allow edits, and save again."
+    "zh": "连接的 Antumi 后端版本较旧，还要求团队至少有一名可修改的成员。请升级后端，或展开一名成员，将其能力设为「可修改」再保存。",
+    "en": "The connected Antumi backend is older and still requires a member who can edit. Update the backend, or expand a member, let them edit, and save again."
   },
   "Squads.saveFailed": {
     "zh": "团队保存失败",
@@ -11072,10 +11081,6 @@ export const MESSAGES = {
   "Squads.whatThisSquadDoesShownInTheSquad": {
     "zh": "这个团队负责什么，显示在团队列表里",
     "en": "What this team does; shown in the team list"
-  },
-  "Squads.atLeastOneDevelopmentTestingMemberDevelopersRun": {
-    "zh": "至少一名「可修改」成员。可修改的成员依次进行，只读的可以同时进行。",
-    "en": "At least one member who can edit. Those take turns; read-only ones can run at once."
   },
   "Squads.backToSquad": {
     "zh": "返回「{name}」",
