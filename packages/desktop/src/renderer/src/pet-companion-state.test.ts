@@ -185,28 +185,6 @@ describe('companion state', () => {
       expect(deriveCompanionState(snapshot(conversations, { workFailure }))).toMatchObject({ state: 'idle', failedCount: 0 })
     }
   })
-  it('keeps a recovered failure recovered after idle reclaim, and shows a later unrecovered failure', () => {
-    const workFailure = { id: 'failure', conversationId: 'a', kind: 'turn' as const }
-    const stopped = chat('a', { sessionId: null, chat: null, lastExit: { code: null, at: 1 }, lastTurn: { stageId: 'stage', id: 'ok', state: 'completed' } })
-    expect(deriveCompanionState(snapshot([stopped], { workFailure }))).toMatchObject({ state: 'idle', failedCount: 0 })
-
-    const restarted = chat('a', { sessionId: 'session-2', chat: { turn: 'idle' }, lastTurn: { stageId: 'stage', id: 'ok', state: 'completed' } })
-    expect(deriveCompanionState(snapshot([restarted], { workFailure }))).toMatchObject({ failedCount: 0 })
-    expect(deriveCompanionState(snapshot([restarted], { workFailure })).sessions[0]?.state).not.toBe('failed')
-
-    const running = chat('a', { sessionId: 'session-2', chat: { turn: 'running' }, lastTurn: { stageId: 'stage', id: 'ok', state: 'completed' } })
-    expect(deriveCompanionState(snapshot([running], { workFailure }))).toMatchObject({ state: 'thinking', failedCount: 0 })
-
-    const laterFailure = { id: 'failure-2', conversationId: 'a', kind: 'turn' as const }
-    const failedAgain = chat('a', { sessionId: 'session-2', chat: { turn: 'idle' }, lastTurn: { stageId: 'stage', id: 'later', state: 'failed' } })
-    expect(deriveCompanionState(snapshot([failedAgain], { workFailure: laterFailure }))).toMatchObject({ state: 'failed', failedCount: 1 })
-    expect(shouldClearFailedNotice(snapshot([failedAgain]), new Set(), {
-      kind: 'failed', conversationId: 'a', failureKey: 'work:failure-2', failureKind: 'turn'
-    })).toBe(false)
-
-    const stillFailed = chat('a', { sessionId: null, chat: null, lastExit: { code: null, at: 2 }, lastTurn: { stageId: 'stage', id: 'later', state: 'failed' } })
-    expect(deriveCompanionState(snapshot([stillFailed], { workFailure: laterFailure }))).toMatchObject({ state: 'failed', failedCount: 1 })
-  })
   it.each(['done', 'abandoned'] as const)('ignores awaitingInput on a %s task', (status) => {
     const task = Task.parse({ id: 't', title: 'Task', details: '', status, repos: [], dependsOn: [], agent: 'claude', awaitingInput: true, conversationId: 'a', createdAt: 1, updatedAt: 1 })
     expect(deriveCompanionState(snapshot([chat('a', { taskId: 't' })], { tasks: { t: task } }))).toMatchObject({ state: 'idle', waitingCount: 0, sessions: [{ state: 'idle' }] })

@@ -4466,7 +4466,6 @@ export class ConversationService {
       if (helper) await this.remove(helper.id)
       for (const child of this.store.children(id)) await this.remove(child.id)
       if (current.sessionId || this.store.pendingLaunch(id)) await this.stop(id)
-      this.chats.forgetConversation(id)
       // What the agent started on the home goes before the home does: a gateway still running under it would
       // keep serving on the key this conversation started it with. One that will not come down keeps its home,
       // since its files are still under it.

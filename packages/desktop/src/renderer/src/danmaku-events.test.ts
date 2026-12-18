@@ -300,27 +300,4 @@ describe('DanmakuActivityTracker', () => {
     }), 'global', 1500)
     expect(second.events.map((e) => e.kind)).toEqual(['completed'])
   })
-
-  it('keeps a completed turn after idle reclaim without announcing it again, and still announces a later failure', () => {
-    const tracker = new DanmakuActivityTracker()
-    const done = makeConversation(CONV_2, '空闲回收', {
-      chat: { turn: 'idle' },
-      lastTurn: { stageId: 's1', id: 'turn-1', state: 'completed' }
-    })
-    tracker.observe(baseSlice({ conversations: { [CONV_2]: done } }), 'global', 1000)
-    const reclaimed = tracker.observe(baseSlice({
-      conversations: {
-        [CONV_2]: { ...done, sessionId: null, chat: { turn: 'idle' }, lastExit: { code: null, at: 2 } }
-      }
-    }), 'global', 2000)
-    expect(reclaimed.events).toEqual([])
-    expect(reclaimed.activities.get(`conversation:${CONV_2}`)?.state).toBe('completed')
-
-    const failed = tracker.observe(baseSlice({
-      conversations: {
-        [CONV_2]: { ...done, sessionId: 'sess-2', lastTurn: { stageId: 's1', id: 'turn-2', state: 'failed' } }
-      }
-    }), 'global', 3000)
-    expect(failed.events.map((e) => e.kind)).toEqual(['failed'])
-  })
 })

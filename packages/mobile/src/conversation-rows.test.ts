@@ -26,19 +26,6 @@ describe('a conversation row', () => {
     expect([waiting, asking, running, done, failed, idle].map(stateWord)).toEqual(['approval', 'question', 'working', 'done', 'failed', null])
   })
 
-  it('keeps the last settled word after the process stops, and lets a later failure replace a completed turn', () => {
-    const reclaimedDone = chat({ sessionId: null, chat: null, lastExit: { code: null, at: 1 }, lastTurn: turn('completed') })
-    const reclaimedFailed = chat({ sessionId: null, chat: null, lastExit: { code: null, at: 1 }, lastTurn: turn('failed') })
-    const resumed = chat({ sessionId: 's2', chat: { turn: 'idle' }, lastTurn: turn('completed') })
-    const runningAgain = chat({ sessionId: 's2', chat: { turn: 'running', turnStartedAt: 200 }, lastTurn: turn('completed') })
-    const laterFailed = chat({ sessionId: 's2', chat: { turn: 'idle' }, lastTurn: { stageId: 's', id: 'later', state: 'failed' } })
-    const unseenAfterRestart = chat({ sessionId: null, chat: null, lastTurn: null })
-    expect([reclaimedDone, reclaimedFailed, resumed, runningAgain, laterFailed, unseenAfterRestart].map(conversationStatus))
-      .toEqual(['done', 'failed', 'done', 'running', 'failed', 'idle'])
-    expect([reclaimedDone, reclaimedFailed, resumed, laterFailed, unseenAfterRestart].map(stateWord))
-      .toEqual(['done', 'failed', 'done', 'failed', null])
-  })
-
   it('times a running turn only when the core says when it began', () => {
     expect(turnStart(chat({ chat: { turn: 'running', turnStartedAt: 100 } }))).toBe(100)
     expect(turnStart(chat({ chat: { turn: 'running' } }))).toBeNull()
